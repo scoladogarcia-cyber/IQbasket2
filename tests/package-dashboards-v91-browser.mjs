@@ -16,12 +16,13 @@ try {
    const host=document.createElement("div");document.body.replaceChildren(host);
    const scope={teamId:"team",teamSeasonId:"season",teamName:"Test team",seasonName:"2026/27"};
    const p={id:"p1",player_id:"p1",first_name:"<img src=x onerror=alert(1)>",last_name:"Test"};
-   const auth={getEffectiveRole:()=>"ADMIN",can:()=>true,canPreview:()=>true,canAccessTeam:()=>true};
+   const auth={getEffectiveRole:()=>"ADMIN",getAuthenticatedRole:()=>"ADMIN",getCurrentUser:()=>({id:"coach"}),can:()=>true,canPreview:()=>true,canAccessTeam:()=>true};
    // Real adapter with deterministic RLS-shaped fixture. No remote calls or writes.
    const calls=[];
-   const client={rpc:async(name,params)=>{
+   const client={from:()=>{const q={select:()=>q,eq:()=>q,order:()=>q,gte:()=>q,lte:()=>q,range:async()=>({data:[{training_session_id:"s",session_date:"2026-11-01",session_status:"COMPLETED",attendance_status:"PRESENT",participated_minutes:30,duration_minutes:60,accredited_minutes:30}],error:null})};return q;},rpc:async(name,params)=>{
     calls.push({name,params});
     if(name==="iq_v32_family_list_players")return {data:[p]};
+    if(name==="iq_saas_entitlement_check")return {data:{allowed:params?.p_subject_id==="p1"||params?.p_subject_id==="team"}};
     if(params?.p_player_id!=="p1")throw Error("unexpected identity");
     if(name==="iq_v91_family_dashboard_period")return {data:{allowed:true,seasons:[{team_season_id:"season",team_name:"Test team",season_name:"2026/27"}],competition:{games:4,minutes:50},training:{sessions:2,accredited_minutes:30,attendance_pct:100},recent_games:[{date:"2026-11-01",minutes:0}],upcoming:[{session_date:"2026-12-01",title:"Test session"}]}};
     if(name==="iq_v16_family_development_cycle")return {data:{allowed:true,current_cycle:{actions:[{title:"Shared goal",status:"COMPLETED"}]}}};
@@ -31,7 +32,7 @@ try {
     if(name==="iq_v4_player_passport_snapshot")return {data:{allowed:true,evaluations:[]}};
     throw Error(name);
    }};
-   const store={getActiveTeamId:()=>"team",getActiveSeasonContext:()=>({team_season_id:"season"}),getTeamById:()=>({name:"Test team"}),getActiveSeasonDisplayName:()=>"2026/27",getGames:()=>[{id:"g",team_id:"team",team_season_id:"season",date:"2026-11-01",status:"FINISHED",team_score:0,opponent_score:12}],getPlayerGameStats:()=>[],getSeasonParticipantPlayers:()=>[p]};
+   const store={getActiveTeamId:()=>"team",getAllTeamSeasonContexts:async()=>[{team_id:"team",team_season_id:"season"}],getActiveSeasonContext:()=>({team_season_id:"season"}),getTeamById:()=>({name:"Test team"}),getActiveSeasonDisplayName:()=>"2026/27",getGames:()=>[{id:"g",team_id:"team",team_season_id:"season",date:"2026-11-01",status:"FINISHED",team_score:0,opponent_score:12}],getPlayerGameStats:()=>[],getSeasonParticipantPlayers:()=>[p]};
    const fixture=new PackageDashboardService(auth,scope,{client,store});
    fixture.gameRows=async(table)=>table==="game_events"?[{id:"ev1",game_id:"g",player_id:"p1",action_type:"fg2_made",made:true,points:2,coord_x:50,coord_y:20}]:[];
    fixture.sessions=async()=>[{id:"s",session_date:"2026-11-01",status:"COMPLETED",duration_minutes:60,participants:[{player_id:"p1",attendance_status:"PRESENT",participated_minutes:30}]}];
@@ -53,11 +54,14 @@ try {
     let rejected=false;try{await original.call(fixture,"FAMILIES",{playerId:"unlinked"}).then(r=>{rejected=r.empty===true;});}catch{rejected=true;}
     await original.call(fixture,"FAMILIES",{playerId:"p1",familySeasonId:"season",from:"2026-10-01",to:"2026-11-30"});
     const periodCall=calls.filter(c=>c.name==="iq_v91_family_dashboard_period").at(-1);
-    return {result,blocked,rejected,periodCall};
+    const coach=await original.call(fixture,"COACHES",{coachScope:"mine"});
+    const team=await original.call(fixture,"TEAMS",{});
+    const player=await original.call(fixture,"PLAYERS",{playerId:"p1"});
+    return {result,blocked,rejected,periodCall,coachMinutes:coach.minutes,located:team.shots?.located,playerMinutes:player.training?.minutes};
    }finally{PackageDashboardService.prototype.load=original;PackageDashboardService.prototype.activeScope=originalScope;}
   });
   for(const row of result.result){assert.equal(row.title,row.expected);assert.ok(row.kpis>=4,JSON.stringify(row));assert.equal(row.overflow,false);assert.equal(row.unsafe,false);assert.equal(row.text,false);}
-  assert.equal(result.blocked,true);assert.equal(result.rejected,true);assert.deepEqual(result.periodCall.params,{p_player_id:"p1",p_team_season_id:"season",p_from:"2026-10-01",p_to:"2026-11-30"});
+  assert.equal(result.blocked,true);assert.equal(result.rejected,true);assert.equal(result.coachMinutes,60);assert.equal(result.located,1);assert.equal(result.playerMinutes,30);assert.deepEqual(result.periodCall.params,{p_player_id:"p1",p_team_season_id:"season",p_from:"2026-10-01",p_to:"2026-11-30"});
   await page.close();
  }
 }finally{await browser.close();}
