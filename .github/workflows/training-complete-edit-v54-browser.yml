@@ -63,6 +63,12 @@ jobs:
         env:
           QA_BROWSER: ${{ matrix.browser }}
         run: node tests/training-ux-v55-browser.mjs
+      - name: Verify unified training V93
+        env:
+          QA_BROWSER: ${{ matrix.browser }}
+        run: |
+          node tests/unified-training-v93.mjs
+          node tests/unified-training-v93-browser.mjs
       - name: Debug Vite on failure
         if: failure()
         run: cat /tmp/training-v54-vite.log || true
