@@ -47,8 +47,7 @@ end $$;
 create function iq_private.training_self_owner_v93(pid uuid) returns boolean
 language sql stable security definer set search_path='' as $$
  select auth.uid() is not null and public.iq_account_is_active() and exists(
- select 1 from public.training_participants p join public.player360_subject_relationships r on r.player_id=p.player_id
- where p.id=pid and r.user_id=auth.uid() and r.relationship_type='SELF' and r.status='ACTIVE' and r.valid_from<=now() and (r.valid_until is null or r.valid_until>now()))
+ select 1 from public.training_participants p where p.id=pid and (iq_private.player_journey_is_self(p.player_id) or iq_private.iq_v14_player_submission_is_self(p.player_id,p.team_season_id) or exists(select 1 from public.player360_subject_relationships r where r.player_id=p.player_id and r.user_id=auth.uid() and r.relationship_type='SELF' and r.status='ACTIVE' and r.valid_from<=now() and (r.valid_until is null or r.valid_until>now()))))
 $$;
 create function iq_private.training_self_list_v93() returns jsonb
 language sql stable security definer set search_path='' as $$
@@ -96,6 +95,8 @@ begin
   sid:=s.id;
   -- Do not silently remove historical attendance or block evidence.
   if exists(select 1 from public.training_participants p where p.training_session_id=sid and not exists(select 1 from jsonb_array_elements(p_people) e where e->>'player_id'=p.player_id::text)) then raise exception 'TRAINING_EXISTING_PARTICIPANT_REMOVAL_REQUIRES_CORRECTION'; end if;
+  if exists(select 1 from public.training_participants p join jsonb_array_elements(p_people) e on e->>'player_id'=p.player_id::text where p.training_session_id=sid and p.updated_at is distinct from (e->>'revision')::timestamptz) then raise exception 'TRAINING_PARTICIPANT_STALE'; end if;
+  perform 1 from public.training_participants where training_session_id=sid for update;
   meta:=s.metadata||jsonb_build_object('v93_areas',p_areas);
   if p_kind is not null then meta:=meta||jsonb_build_object('session_kind',p_kind,'session_kind_review','REVIEWED'); end if;
   if p_duration is distinct from s.duration_minutes and (s.start_time is not null or s.end_time is not null) then
@@ -111,7 +112,6 @@ begin
   if mins is not null and (mins<0 or mins>600 or (p_duration is not null and mins>p_duration)) or length(coalesce(item->>'notes',''))>4000 then raise exception 'TRAINING_PARTICIPANT_INVALID'; end if;
   select * into oldp from public.training_participants where training_session_id=sid and player_id=pid for update;
   isnew:=not found;
-  if not isnew and oldp.updated_at is distinct from (item->>'revision')::timestamptz then raise exception 'TRAINING_PARTICIPANT_STALE'; end if;
   att:=case when mins is null then 'PLANNED' when mins=0 then 'ABSENT' when p_duration is not null and mins<p_duration then 'PARTIAL' else 'PRESENT' end;
   if isnew then
    insert into public.training_participants(training_session_id,team_season_id,player_id,attendance_status,participated_minutes,notes,captured_by)
