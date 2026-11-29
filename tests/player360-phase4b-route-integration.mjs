@@ -7,14 +7,14 @@ const permissions = fs.readFileSync(new URL("../security/permissions.js", import
 
 assert.match(
   app,
-  /import\s+\{\s*TrainingView\s*\}\s+from\s+["']\.\/views\/TrainingView\.js["']/,
-  "app.js debe importar TrainingView"
+  /import\s+\{\s*UnifiedTrainingV93View\s*\}\s+from\s+["']\.\/views\/training\/UnifiedTrainingV93View\.js["']/,
+  "app.js debe importar UnifiedTrainingV93View"
 );
 
 assert.match(
   app,
-  /case\s+["']training["'][\s\S]{0,500}new\s+TrainingView\(/,
-  "La ruta #/training debe instanciar TrainingView"
+  /case\s+["']training["'][\s\S]{0,500}new\s+UnifiedTrainingV93View\(/,
+  "La ruta #/training debe instanciar UnifiedTrainingV93View"
 );
 
 assert.match(
