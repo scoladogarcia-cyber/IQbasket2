@@ -18,7 +18,8 @@ assert.equal(playerProjection([game],[{...complete,minutes:null}],"p","pir").gam
 assert.equal(teamProjection([game],[]).points,0);
 assert.equal(teamProjection([game],[]).net,null);
 assert.equal(teamProjection([{...game,team_score:null}],[]).points,null);
-assert.equal(teamProjection([{...game,status:"SCHEDULED"}],[]).games,0);
+assert.equal(teamProjection([{...game,status:"SCHEDULED",team_score:0,opponent_score:0}],[]).games,0);
+assert.equal(teamProjection([{...game,status:"SCHEDULED"}],[]).unclosed,1);
 assert.throws(()=>teamProjection([game],[complete,complete]));
 const participant={player_id:"p",attendance_status:"PRESENT",participated_minutes:30};
 const session={id:"s",session_date:"2026-11-01",status:"COMPLETED",duration_minutes:60,participants:[participant]};
