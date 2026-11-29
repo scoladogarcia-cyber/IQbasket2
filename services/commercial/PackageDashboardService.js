@@ -177,6 +177,22 @@ export class PackageDashboardService {
      sessions:observed(p?.training?.sessions)}};
   }
   const scope=this.activeScope();
+  // A verified self identity does not inherit the selected team's roster.
+  // The server still checks the subject and per-season entitlement.
+  let ownProgress=null;
+  if(id==="PLAYERS"&&this.auth.getAuthenticatedRole?.()==="JUGADOR"&&this.auth.getEffectiveRole?.({})==="JUGADOR"){
+   const identity=this.auth.getCurrentUser?.(),ownId=identity?.playerId||identity?.linkedPlayerIds?.[0];
+   if(!ownId||(playerId&&!same(playerId,ownId)))throw Error("DASHBOARD_DENIED");
+   if(can(this.auth,Permission.VIEW_PLAYER_PASSPORT,{playerId:ownId})){
+    const history=await this.individualHistory(ownId,"PLAYERS");
+    if(history){
+     const player=this.roster(scope).find(p=>same(p.id,ownId))||{id:ownId,name:identity?.displayName||identity?.name||""};
+     ownProgress={scope,players:[player],player,history,historyOnly:true};
+     onProgress(ownProgress);
+     if(!scope.teamId||!scope.teamSeasonId||!this.auth.canAccessTeam?.(scope.teamId)||!this.allowed(id,scope)||!same(this.store.getActiveTeamId?.(),scope.teamId)||!history.seasons.some(s=>same(s.team_season_id,scope.teamSeasonId)))return ownProgress;
+    }
+   }
+  }
   if(id==="COACHES"&&coachScope==="mine"){
    if(!this.allowed("COACHES",scope)||playerId)throw Error("DASHBOARD_DENIED");
    return {scope,coachScope:"mine",players:[],...trainingProjection(await this.mySessions(from,to),todayLocal())};
@@ -208,6 +224,7 @@ export class PackageDashboardService {
    return {scope,...projection,shots,lineups,basicOnly:!advanced,partial:statsFailed||tasks.some(t=>t.status==="rejected")};
   }
   let players=this.roster(scope);
+  if(ownProgress)players=ownProgress.players;
   if(id==="PLAYERS"&&this.auth.getEffectiveRole?.(scope)==="JUGADOR"){
    const identity=this.auth.getCurrentUser?.();
    const ownId=identity?.playerId||identity?.linkedPlayerIds?.[0];
@@ -222,10 +239,10 @@ export class PackageDashboardService {
    const selected=players.find(p=>same(p.id,playerId))||(!playerId?players[0]:null);
    if(!selected)return {scope,players,empty:true};
    const playerScope={...scope,playerId:selected.id,playerTeamId:scope.teamId};
-   if(!can(this.auth,Permission.VIEW_PLAYER_PASSPORT,playerScope)||!await this.packageAccess.has(id,scope,selected.id,{internalReview:true}))throw Error("DASHBOARD_DENIED");
-   const historyTask=this.individualHistory(selected.id,"PLAYERS");
+   if(!can(this.auth,Permission.VIEW_PLAYER_PASSPORT,playerScope)||!await this.packageAccess.has(id,scope,selected.id,{internalReview:true})){if(ownProgress)return ownProgress;throw Error("DASHBOARD_DENIED");}
+   const historyTask=ownProgress?Promise.resolve(ownProgress.history):this.individualHistory(selected.id,"PLAYERS");
    const snapshot=await this.passport.getSnapshot({playerId:selected.id,teamSeasonId:scope.teamSeasonId});
-   if(snapshot.allowed!==true)throw Error("DASHBOARD_DENIED");
+   if(snapshot.allowed!==true){if(ownProgress)return ownProgress;throw Error("DASHBOARD_DENIED");}
    const evaluations=list(snapshot.evaluations).filter(e=>!e.is_private&&e.share_with_player===true&&inPeriod({date:e.evaluation_date},from,to));
    let training=null,partial=false;
    // The passport's RLS-protected evidence view is scoped to one player and
