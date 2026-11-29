@@ -5,7 +5,8 @@ export function resolvePackageNavigation({role,verifiedPackageIds=null}={}){
  if(["ADMIN","SUPERADMIN"].includes(role))return {mode:"ADMIN",ids:[...known]};
  // Future trusted, subject-scoped server snapshot. No role/plan-label/localStorage inference.
  if(!Array.isArray(verifiedPackageIds))return {mode:"LEGACY",ids:[]};
- return {mode:"LICENSED",ids:[...new Set(verifiedPackageIds.filter(id=>known.has(id)))]};
+ const ids=[...new Set(verifiedPackageIds.filter(id=>known.has(id)))];
+ return ids.length?{mode:"LICENSED",ids}:{mode:"LEGACY",ids:[]};
 }
 export function buildPackageNavigation(groups,access){
  const available=new Map(groups.flatMap(g=>g.items).map(i=>[i.key,i]));
@@ -43,5 +44,7 @@ export function buildPackageNavigation(groups,access){
  ...p.routes.filter(key=>ownerOf(key)===p.id).flatMap(take)]}));
  // In the admin rollout retain all prior actions; no route or permission is removed.
  if(access.mode==="ADMIN")for(const key of available.keys())common.items.push(...take(key));
- return [general,common,training,...modules,account].filter(g=>g.items.length);
+ // Existing authorized legacy routes are never removed when a package is added.
+ const remainder=access.mode==="LICENSED"?groups.map(g=>({...g,items:g.items.flatMap(i=>take(i.key))})).filter(g=>g.items.length):[];
+ return [general,common,training,...modules,...remainder,account].filter(g=>g.items.length);
 }
