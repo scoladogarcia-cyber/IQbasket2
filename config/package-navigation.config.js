@@ -10,3 +10,14 @@ export const TEAM_DATA_NAV_KEYS=Object.freeze(["team","players","games"]);
 export const TRAINING_NAV_KEY="training";
 export const COMMON_NAV_KEYS=Object.freeze(["dashboard","approvals","business","profile","privacy","feedback","settings"]);
 export const PACKAGE_HOME_ROUTES=Object.freeze(PACKAGE_NAVIGATION.map(p=>p.home));
+
+/** Keep meaningful functional submenus even when all four products are active.
+ * Shared data and route authorization remain unchanged. If the preferred product
+ * is not selected, the first selected product that includes the route hosts it.
+ */
+export const PACKAGE_ROUTE_PREFERRED_OWNER=Object.freeze({
+ lineups:"TEAMS",advanced:"TEAMS",heatmap:"TEAMS",
+ comparator:"COACHES",ask:"COACHES",
+ passport:"PLAYERS",nutrition:"PLAYERS",player360:"PLAYERS",
+ family:"FAMILIES","family-advisor":"FAMILIES"
+});
