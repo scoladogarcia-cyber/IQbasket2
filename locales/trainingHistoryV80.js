@@ -4,6 +4,16 @@
  */
 export const trainingHistoryV80 = Object.freeze({
   es: {
+    "training.history.focus":"Contenido",
+    "training.history.selectActionsPage":"Seleccionar entrenamientos editables de esta página",
+    "training.history.archiveSelected":"Archivar seleccionados ({count})",
+    "training.history.archiveConfirm":"¿Archivar {count} entrenamientos? Se conservará su histórico.",
+    "training.history.archiveResult":"{passed} archivados; {failed} no archivados.",
+    "training.history.volumeTitle":"Horas de participación por fecha",
+    "training.history.volumeScope":"Suma de horas de jugadores con asistencia confirmada en el histórico visible (hasta 500 sesiones). No equivale a horas de trabajo del entrenador.",
+    "training.history.volumeYears":"Acumulado anual",
+    "training.history.volumeDays":"Detalle diario",
+    "training.history.volumeExcluded":"Se han excluido participaciones con tiempos incoherentes.",
     "training.history.title":"Histórico de entrenamientos",
     "training.history.from":"Desde",
     "training.history.to":"Hasta",
@@ -37,6 +47,16 @@ export const trainingHistoryV80 = Object.freeze({
     "training.history.none":"No hay entrenamientos visibles en este contexto."
   },
   ca: {
+    "training.history.focus":"Contingut",
+    "training.history.selectActionsPage":"Selecciona els entrenaments editables d’aquesta pàgina",
+    "training.history.archiveSelected":"Arxiva els seleccionats ({count})",
+    "training.history.archiveConfirm":"Vols arxivar {count} entrenaments? Es conservarà l’historial.",
+    "training.history.archiveResult":"{passed} arxivats; {failed} no arxivats.",
+    "training.history.volumeTitle":"Hores de participació per data",
+    "training.history.volumeScope":"Suma d’hores dels jugadors amb assistència confirmada a l’historial visible (fins a 500 sessions). No equival a hores de feina de l’entrenador.",
+    "training.history.volumeYears":"Acumulat anual",
+    "training.history.volumeDays":"Detall diari",
+    "training.history.volumeExcluded":"S’han exclòs participacions amb temps incoherents.",
     "training.history.title":"Historial d'entrenaments","training.history.from":"Des de","training.history.to":"Fins a","training.history.kind":"Tipus",
     "training.history.player":"Jugador","training.history.status":"Estat","training.history.all":"Tots","training.history.allPlayers":"Tots els jugadors",
     "training.history.pending":"Pendents","training.history.validated":"Validats","training.history.other":"Altres",
@@ -51,6 +71,16 @@ export const trainingHistoryV80 = Object.freeze({
     "training.history.validateResult":"{passed} validats; {failed} pendents amb errors.","training.history.none":"No hi ha entrenaments visibles en aquest context."
   },
   en: {
+    "training.history.focus":"Focus",
+    "training.history.selectActionsPage":"Select editable training sessions on this page",
+    "training.history.archiveSelected":"Archive selected ({count})",
+    "training.history.archiveConfirm":"Archive {count} training sessions? Their history will be retained.",
+    "training.history.archiveResult":"{passed} archived; {failed} not archived.",
+    "training.history.volumeTitle":"Participation hours by date",
+    "training.history.volumeScope":"Total player hours with confirmed attendance in visible history (up to 500 sessions). Not equivalent to coaching hours.",
+    "training.history.volumeYears":"Annual total",
+    "training.history.volumeDays":"Daily detail",
+    "training.history.volumeExcluded":"Participation records with inconsistent durations have been excluded.",
     "training.history.title":"Training history","training.history.from":"From","training.history.to":"To","training.history.kind":"Type",
     "training.history.player":"Player","training.history.status":"Status","training.history.all":"All","training.history.allPlayers":"All players",
     "training.history.pending":"Pending","training.history.validated":"Validated","training.history.other":"Other",
@@ -65,6 +95,16 @@ export const trainingHistoryV80 = Object.freeze({
     "training.history.validateResult":"{passed} validated; {failed} pending with errors.","training.history.none":"No training sessions available in this context."
   },
   fr: {
+    "training.history.focus":"Contenu",
+    "training.history.selectActionsPage":"Sélectionner les séances modifiables sur cette page",
+    "training.history.archiveSelected":"Archiver la sélection ({count})",
+    "training.history.archiveConfirm":"Archiver {count} séances ? Leur historique sera conservé.",
+    "training.history.archiveResult":"{passed} archivées ; {failed} non archivées.",
+    "training.history.volumeTitle":"Heures de participation par date",
+    "training.history.volumeScope":"Somme des heures des joueurs avec présence confirmée dans l’historique visible (jusqu’à 500 séances). Ne correspond pas aux heures de travail de l’entraîneur.",
+    "training.history.volumeYears":"Cumul annuel",
+    "training.history.volumeDays":"Détail quotidien",
+    "training.history.volumeExcluded":"Les participations aux durées incohérentes ont été exclues.",
     "training.history.title":"Historique des entraînements","training.history.from":"Du","training.history.to":"Au","training.history.kind":"Type",
     "training.history.player":"Joueur","training.history.status":"Statut","training.history.all":"Tous","training.history.allPlayers":"Tous les joueurs",
     "training.history.pending":"En attente","training.history.validated":"Validés","training.history.other":"Autres",

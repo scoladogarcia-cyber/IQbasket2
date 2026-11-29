@@ -15,6 +15,8 @@ import { TranslationStore } from "../services/TranslationStore.js";
 import { I18n } from "../services/I18nService.js";
 import { Permission } from "../security/PermissionService.js";
 import { TrainingService } from "../services/player360/TrainingService.js";
+import { TRAINING_HISTORY_PAGE_SIZE } from "../config/training-development.config.js";
+import { summarizeTrainingParticipation } from "../domain/player360/TrainingDevelopmentEvidence.js";
 import { trainingValidationIssuesV83, trainingValidationErrorCodeV83 } from "../services/player360/TrainingValidationPreflightV83.js";
 import { buildTrainingOverviewV83 } from "../services/player360/TrainingOverviewAnalyticsV83.js";
 import {exportTrainingEvidenceCsvV75,previewTrainingEvidenceCsvV75} from "../services/exchange/TrainingEvidenceExchangeV75.js";
@@ -124,7 +126,7 @@ export class TrainingView {
     this.containerId = "dashboard-content-area";
     this.editingTrainingId = null;
     this.trainingDetailId = null;
-    this.trainingHistoryFilters = {from:"",to:"",kind:"",player:"",status:"ALL"};
+    this.trainingHistoryFilters = {from:"",to:"",kind:"",focus:"",player:"",status:"ALL"};
     this.trainingValidationFeedback = null;
     this.trainingHistoryPage = 1;
     this.trainingMinutesOverrides = new Map();
@@ -669,13 +671,15 @@ export class TrainingView {
       const filters=history.querySelectorAll(".p360-v79-filter");
       const rows=[...history.querySelectorAll(".p360-v79-history-row")];
       const selected=()=>[...history.querySelectorAll(".p360-v79-select:checked")].filter(input=>!input.closest(".p360-v79-history-row").hidden);
-      const pageSize=20;
+      const canArchive=session=>this._canForTrainingSession(session,Permission.DELETE_TRAINING);
+      const pageSize=TRAINING_HISTORY_PAGE_SIZE;
       const refresh=()=>{
         const f=this.trainingHistoryFilters;
         const matched=rows.filter(row=>{
           const date=row.dataset.date||"";
           return (!f.from||date>=f.from)&&(!f.to||date<=f.to)
             &&(!f.kind||row.dataset.kind===f.kind)
+            &&(!f.focus||row.dataset.focus.split(",").includes(f.focus))
             &&(!f.player||row.dataset.players.split(",").includes(f.player))
             &&(f.status==="ALL"||(f.status==="PENDING"?row.dataset.status==="PLANNED":f.status==="OTHER"?!["PLANNED","COMPLETED"].includes(row.dataset.status):row.dataset.status===f.status));
         });
@@ -691,9 +695,14 @@ export class TrainingView {
         updateSelection();
       };
       const updateSelection=()=>{
-        const count=selected().length,button=history.querySelector(".p360-v79-validate");
+        const chosen=selected().map(input=>input.closest(".p360-v79-history-row"));
+        const count=chosen.filter(row=>row.dataset.validatable==="true").length;
+        const archiveCount=chosen.filter(row=>row.dataset.archivable==="true").length;
+        const button=history.querySelector(".p360-v79-validate");
         button.disabled=count===0;
         button.textContent=this.t("training.history.validate","Validar seleccionados ({count})",{count});
+        const archiveButton=history.querySelector(".p360-v89-archive");
+        if(archiveButton){archiveButton.disabled=archiveCount===0;archiveButton.textContent=this.t("training.history.archiveSelected","Archivar seleccionados ({count})",{count:archiveCount});}
       };
       filters.forEach(input=>input.addEventListener("change",()=>{
         this.trainingHistoryFilters[input.dataset.filter]=input.value;
@@ -734,6 +743,19 @@ export class TrainingView {
         // These RPC calls are not an atomic batch: preserve partial-success evidence.
         await this.render(this.containerId,this.teamId);
         if(failures.length)alert(this._validationFeedbackCopy());
+      });
+      history.querySelector(".p360-v89-archive")?.addEventListener("click",async event=>{
+        const ids=selected().map(input=>input.closest(".p360-v79-history-row").dataset.sessionId);
+        const candidates=ids.map(id=>this.sessions.find(s=>String(s.id)===id)).filter(canArchive);
+        if(!candidates.length||!confirm(this.t("training.history.archiveConfirm","¿Archivar {count} entrenamientos? Se conservará su histórico.",{count:candidates.length})))return;
+        const button=event.currentTarget;button.disabled=true;
+        let passed=0,failed=0;
+        for(const session of candidates){
+          try{if(!await this.service.archiveSession(session.id))throw new Error("TRAINING_ARCHIVE_FAILED");passed++;}
+          catch(error){failed++;console.warn("[Training] Archive failed",error?.code||"TRAINING_ARCHIVE_FAILED");}
+        }
+        await this.render(this.containerId,this.teamId);
+        alert(this.t("training.history.archiveResult","{passed} archivados; {failed} no archivados.",{passed,failed}));
       });
       refresh();
     }
@@ -1399,6 +1421,24 @@ export class TrainingView {
     </section>`;
   }
 
+  /** Read-only longitudinal volume over the loaded, RLS-authorized history. */
+  _renderTrainingVolume() {
+    const volume=summarizeTrainingParticipation(this.sessions,{today:localIsoDate()});
+    const label=(key,fallback)=>escapeHtml(this.t("training.history."+key,fallback));
+    const hours=minutes=>escapeHtml(displayNumber(minutes/60,1));
+    const latestMonths=volume.months.slice(-12);
+    const max=Math.max(1,...latestMonths.map(row=>row.minutes));
+    return `<section class="p360-training-overview p360-v89-volume">
+      <h2>${label("volumeTitle","Horas de participación por fecha")}</h2>
+      <p>${label("volumeScope","Suma de horas de jugadores con asistencia confirmada en el histórico visible (hasta 500 sesiones). No equivale a horas de trabajo del entrenador.")}</p>
+      <strong>${hours(volume.totalMinutes)} h</strong>
+      ${latestMonths.map(row=>`<div class="p360-overview-week"><span class="p360-overview-week-label">${escapeHtml(row.period)}</span><div class="p360-overview-week-track"><span class="p360-overview-week-validated" style="width:${100*row.minutes/max}%"></span></div><strong>${hours(row.minutes)} h</strong></div>`).join("")}
+      <details><summary>${label("volumeYears","Acumulado anual")}</summary>${volume.years.map(row=>`<p>${escapeHtml(row.period)} · ${hours(row.minutes)} h</p>`).join("")}</details>
+      <details><summary>${label("volumeDays","Detalle diario")}</summary>${volume.days.slice().reverse().map(row=>`<p>${escapeHtml(row.period)} · ${hours(row.minutes)} h</p>`).join("")}</details>
+      ${volume.conflictingParticipations? `<p role="status">${label("volumeExcluded","Se han excluido participaciones con tiempos incoherentes.")}</p>`:""}
+    </section>`;
+  }
+
   _renderTrainingPanel() {
     const overview = buildTrainingOverviewV83(this.sessions, localIsoDate(), session => this._canEditTrainingSession(session));
     const directory = this._playerDirectory();
@@ -1406,6 +1446,7 @@ export class TrainingView {
     return `
       <section id="p360-panel-training" class="p360-tab-panel">
         ${this._renderTrainingOverview(overview)}
+        ${this._renderTrainingVolume()}
 
         ${this._renderTrainingForm()}
 
@@ -1441,6 +1482,10 @@ export class TrainingView {
                      <label>${escapeHtml(this.t("training.history.kind","Tipo"))} <select class="p360-v79-filter" data-filter="kind">
                        ${Object.entries({ALL:this.t("training.ui.kinds.all","Todos"),TEAM:this.t("training.history.team","Equipo"),TECHNIFICATION:this.t("training.history.tech","Tecnificación"),PERSONAL:this.t("training.history.personal","Personal"),COGNITIVE:this.t("training.history.cognitive","Cognitivo"),UNCLASSIFIED:this.t("training.ui.kinds.unclassified","Sin clasificar")}).map(([value,label])=>`<option value="${value==='ALL'?'':value}" ${this.trainingHistoryFilters.kind===(value==='ALL'?'':value)?'selected':''}>${label}</option>`).join("")}
                      </select></label>
+                     <label>${escapeHtml(this.t("training.history.focus","Contenido"))} <select class="p360-v79-filter" data-filter="focus">
+                       <option value="">${escapeHtml(this.t("training.history.all","Todos"))}</option>
+                       ${TRAINING_FOCUS_OPTIONS.map(({code})=>`<option value="${escapeHtml(code)}" ${this.trainingHistoryFilters.focus===code?'selected':''}>${escapeHtml(this._trainingFocusLabel(code))}</option>`).join("")}
+                     </select></label>
                      <label>${escapeHtml(this.t("training.history.player","Jugador"))} <select class="p360-v79-filter" data-filter="player">
                        <option value="">${escapeHtml(this.t("training.history.allPlayers","Todos los jugadores"))}</option>
                        ${[...new Set(this.sessions.flatMap(s=>(s.participants||[]).map(p=>String(p.player_id||""))))].filter(Boolean).map(id=>{
@@ -1454,8 +1499,9 @@ export class TrainingView {
                    </div>
                    <p class="p360-v79-result-count" role="status"></p>
                    <div class="p360-v79-batch">
-                     <label><input type="checkbox" class="p360-v79-select-page"> ${escapeHtml(this.t("training.history.selectPage","Seleccionar entrenamientos pendientes de esta página"))}</label>
+                     <label><input type="checkbox" class="p360-v79-select-page"> ${escapeHtml(this.t("training.history.selectActionsPage","Seleccionar entrenamientos editables de esta página"))}</label>
                      <button type="button" class="p360-secondary-btn p360-v79-validate" disabled>${escapeHtml(this.t("training.history.validate","Validar seleccionados (0)",{count:0}))}</button>
+                     ${this.sessions.some(session=>this._canForTrainingSession(session,Permission.DELETE_TRAINING))?`<button type="button" class="p360-secondary-btn p360-v89-archive" disabled>${escapeHtml(this.t("training.history.archiveSelected","Archivar seleccionados ({count})",{count:0}))}</button>`:""}
                      <span class="p360-v79-batch-status" role="status">${escapeHtml(this._validationFeedbackCopy())}</span>
                    </div>
                    <div class="p360-training-table" role="list">
@@ -1465,8 +1511,9 @@ export class TrainingView {
                        const pending=state==="PLANNED" && this._canEditTrainingSession(session) && session.session_date<=localIsoDate();
                        const validationIssues=pending?this._validationIssues(session):[];
                        const selectable=pending&&validationIssues.length===0;
-                       return `<div class="p360-v79-history-row" data-session-id="${escapeHtml(session.id)}" data-date="${escapeHtml(session.session_date||"")}" data-kind="${escapeHtml(kind||"UNCLASSIFIED")}" data-status="${escapeHtml(state)}" data-players="${escapeHtml((session.participants||[]).map(p=>p.player_id).join(","))}">
-                         <input type="checkbox" class="p360-v79-select" aria-label="${escapeHtml(this.t("training.history.selectionLabel","Seleccionar entrenamiento del {date}",{date:session.session_date||""}))}" ${selectable?'':'disabled'} />
+                       const archivable=this._canForTrainingSession(session,Permission.DELETE_TRAINING);
+                       return `<div class="p360-v79-history-row" data-session-id="${escapeHtml(session.id)}" data-date="${escapeHtml(session.session_date||"")}" data-kind="${escapeHtml(kind||"UNCLASSIFIED")}" data-focus="${escapeHtml(this._trainingFocusCodes(session).join(","))}" data-validatable="${selectable}" data-archivable="${archivable}" data-status="${escapeHtml(state)}" data-players="${escapeHtml((session.participants||[]).map(p=>p.player_id).join(","))}">
+                         <input type="checkbox" class="p360-v79-select" aria-label="${escapeHtml(this.t("training.history.selectionLabel","Seleccionar entrenamiento del {date}",{date:session.session_date||""}))}" ${selectable||archivable?'':'disabled'} />
                          <button type="button" role="listitem" class="p360-training-list-item" data-session-id="${escapeHtml(session.id)}">
                            <span><strong>${escapeHtml(session.title||this.t("training.history.training","Entrenamiento"))}</strong>
                              <small>${escapeHtml(session.session_date||"—")} · ${escapeHtml(({TEAM:this.t("training.history.team","Equipo"),TECHNIFICATION:this.t("training.history.tech","Tecnificación"),PERSONAL:this.t("training.history.personal","Personal"),COGNITIVE:this.t("training.history.cognitive","Cognitivo")})[kind]||this.t("training.ui.kinds.unclassified","Sin clasificar"))} · ${state==="COMPLETED"?escapeHtml(this.t("training.history.validated","Validado")):state==="PLANNED"?escapeHtml(this.t("training.history.pending","Pendiente")):escapeHtml(state)}</small>
