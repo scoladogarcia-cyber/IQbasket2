@@ -1,4 +1,6 @@
 /** Read-only dashboard projections. No persistence, identity inference or synthetic scores. */
+import { confirmedTrainingModality } from "../player360/TrainingModality.js";
+import { TRAINING_FOCUS_CODES } from "../../config/trainingEditV54.config.js";
 import { StatsEngine } from "../../engine/StatsEngine.js";
 import { BoxScoreCalculator } from "../stats/BoxScoreCalculator.js";
 import { selectScopedPlayerStatsV81 } from "../stats/StatScopeV81.js";
@@ -54,6 +56,15 @@ export function playerProjection(games,stats,playerId,field){
  points:average(active.map(r=>get(r,["points"]))),
  results:active.map((r,i)=>({date:dateOf(map.get(String(r.game_id??r.gameId))),value:values[i]})).sort((a,b)=>a.date.localeCompare(b.date))};
 }
+/** Active cycle only; no inferred progress or missing permissions converted to zero. */
+export function objectiveProjection(snapshot){
+ if(snapshot?.allowed!==true)return null;
+ const cycle=snapshot.current_cycle;
+ if(!cycle||!Array.isArray(cycle.actions))return {completed:0,total:0,actions:[]};
+ const actions=cycle.actions.filter(a=>["PLANNED","IN_PROGRESS","COMPLETED","SKIPPED"].includes(a.status));
+ return {completed:actions.filter(a=>a.status==="COMPLETED").length,total:actions.filter(a=>a.status!=="SKIPPED").length,
+ actions:actions.filter(a=>a.status!=="SKIPPED").map(a=>({title:String(a.title??""),status:a.status}))};
+}
 export function trainingProjection(sessions,today,playerId=""){
  const relevant=rows(sessions).filter(s=>!["ARCHIVED","CANCELLED"].includes(s.status));
  const completed=relevant.filter(s=>s.status==="COMPLETED"&&dateOf(s)<=today);
@@ -62,7 +73,17 @@ export function trainingProjection(sessions,today,playerId=""){
  const present=known.filter(p=>["PRESENT","PARTIAL"].includes(p.attendance_status));
  const included=s=>!playerId||rows(s.participants).some(p=>String(p.player_id)===String(playerId));
  const participated=s=>!playerId||rows(s.participants).some(p=>String(p.player_id)===String(playerId)&&["PRESENT","PARTIAL"].includes(p.attendance_status));
- return {sessions:completed.filter(participated).length,pending:relevant.filter(s=>s.status==="PLANNED"&&dateOf(s)<=today&&included(s)).length,
+ const performed=completed.filter(participated);
+ const modality={TEAM:0,TECHNIFICATION:0,UNKNOWN:0};
+ const focuses=Object.fromEntries(TRAINING_FOCUS_CODES.map(k=>[k,0]));
+ let unclassifiedFocus=0;
+ for(const session of performed){
+  modality[confirmedTrainingModality(session)||"UNKNOWN"]++;
+  const codes=new Set(rows(session.metadata?.training_focus_codes).filter(c=>TRAINING_FOCUS_CODES.includes(c)));
+  if(!codes.size)unclassifiedFocus++;
+  for(const code of codes)focuses[code]++;
+ }
+ return {modality,focuses,unclassifiedFocus,sessions:performed.length,pending:relevant.filter(s=>s.status==="PLANNED"&&dateOf(s)<=today&&included(s)).length,
  minutes:playerId?sum(present.map(p=>observed(p.participated_minutes))):sum(completed.map(s=>observed(s.duration_minutes))),
  attendance:known.length?100*present.length/known.length:null,
  results:completed.filter(participated).map(s=>({date:dateOf(s),label:s.title,value:playerId?sum(rows(s.participants).filter(p=>String(p.player_id)===String(playerId)&&["PRESENT","PARTIAL"].includes(p.attendance_status)).map(p=>observed(p.participated_minutes))):observed(s.duration_minutes)})).sort((a,b)=>a.date.localeCompare(b.date)),
