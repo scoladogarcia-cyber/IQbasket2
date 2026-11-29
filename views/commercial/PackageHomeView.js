@@ -39,7 +39,7 @@ const styles=`<style>
 export async function renderPackageHome(container,route,auth,context={}){
  if(!container)return;
  const pkg=PACKAGE_NAVIGATION.find(p=>p.home===route);
- const access=resolvePackageNavigation({role:auth.getEffectiveRole(context)});
+ const access=resolvePackageNavigation({role:auth.getEffectiveRole(context),verifiedPackageIds:context.verifiedPackageIds});
  const service=new PackageDashboardService(auth,context);
  const locale=I18n.getLocale?.()||"es",dict=PACKAGE_DASHBOARD_LOCALES[locale]||PACKAGE_DASHBOARD_LOCALES.es;
  const t=k=>esc(dict[k]||k);
@@ -50,7 +50,7 @@ export async function renderPackageHome(container,route,auth,context={}){
  if(!pkg||!access.ids.includes(id)||!service.allowed(id,id==="FAMILIES"?{}:context)){
   container.textContent=TranslationStore.t("packages.unavailable");return;
  }
- let state={playerId:"",from:"",to:"",familySeasonId:"",field:getPlayerValuation().field};
+ let state={playerId:"",from:"",to:"",familySeasonId:"",coachScope:"active",field:getPlayerValuation().field};
  let seq=0, last=null;
  const format=(v,suffix="")=>observed(v)===null?t("noData"):esc(new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(Number(v))+suffix);
  const stat=(k,v,suffix="")=>`<article class="iq-pd-kpi"><span>${t(k)}</span><strong>${format(v,suffix)}</strong></article>`;
@@ -94,23 +94,25 @@ export async function renderPackageHome(container,route,auth,context={}){
  function filters(data){
   const players=data?.players||[];
   const selected=data?.player?.player_id??data?.player?.id??state.playerId;
-  const select=id!=="TEAMS"&&players.length?`<label>${t("player")}<select name="playerId">${id==="COACHES"?`<option value="">${t("all")}</option>`:""}${players.map(p=>{const pid=p.player_id??p.id;return `<option value="${esc(pid)}" ${String(pid)===String(selected)?"selected":""}>${esc(name(p)||dict.choosePlayer)}</option>`;}).join("")}</select></label>`:"";
+  const select=id!=="TEAMS"&&!(id==="COACHES"&&state.coachScope==="mine")&&players.length?`<label>${t("player")}<select name="playerId">${id==="COACHES"?`<option value="">${t("all")}</option>`:""}${players.map(p=>{const pid=p.player_id??p.id;return `<option value="${esc(pid)}" ${String(pid)===String(selected)?"selected":""}>${esc(name(p)||dict.choosePlayer)}</option>`;}).join("")}</select></label>`:"";
   const seasons=id==="FAMILIES"&&data?.seasons?.length?`<label>${t("season")}<select name="familySeasonId"><option value="">${t("all")}</option>${data.seasons.map(s=>`<option value="${esc(s.team_season_id)}" ${String(s.team_season_id)===state.familySeasonId?"selected":""}>${esc([s.team_name,s.season_name].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`:"";
-  return `<form class="iq-pd-filters">${select}${seasons}<label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${id==="PLAYERS"?`<label>${t("valuation")}<select name="field"><option value="pir" ${state.field==="pir"?"selected":""}>PIR</option><option value="efficiency" ${state.field==="efficiency"?"selected":""}>FIBA (EFF)</option></select></label>`:""}<button type="submit">${t("apply")}</button></form>`;
+  const coach=id==="COACHES"?`<label>${t("coachScope")}<select name="coachScope"><option value="active" ${state.coachScope==="active"?"selected":""}>${t("activeTeam")}</option><option value="mine" ${state.coachScope==="mine"?"selected":""}>${t("mySessions")}</option></select></label>`:"";
+  return `<form class="iq-pd-filters">${coach}${select}${seasons}<label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${id==="PLAYERS"?`<label>${t("valuation")}<select name="field"><option value="pir" ${state.field==="pir"?"selected":""}>PIR</option><option value="efficiency" ${state.field==="efficiency"?"selected":""}>FIBA (EFF)</option></select></label>`:""}<button type="submit">${t("apply")}</button></form>`;
  }
  function show(data,error=false,loading=false){
   if(!current())return;
   const scope=data?.scope||service.activeScope();
-  const header=id==="FAMILIES"?[name(data?.player),data?.player?.team_name,data?.player?.season_name]:[scope.teamName,scope.seasonName,id==="PLAYERS"?name(data?.player):""];
+  const header=id==="FAMILIES"?[name(data?.player),data?.player?.team_name,data?.player?.season_name]:id==="COACHES"&&state.coachScope==="mine"?[dict.mySessions]:[scope.teamName,scope.seasonName,id==="PLAYERS"?name(data?.player):""];
   container.innerHTML=styles+`<section class="iq-pd" data-package-dashboard="${id}"><header class="iq-pd-hero"><p>${translate(pkg.titleKey)}</p><h1>${t(id.toLowerCase())}</h1><p>${esc(header.filter(Boolean).join(" · "))}</p></header>
-  <p class="iq-pd-note">${t(id==="FAMILIES"?"familyNote":"scopeNote")}</p>${filters(data||last)}
+  <p class="iq-pd-note">${t(id==="FAMILIES"?"familyNote":id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${filters(data||last)}
   <div role="status" aria-live="polite">${loading?t("loading"):error?t(error==="period"?"invalidPeriod":"unavailable"):data?.partial?t("partial"):""}</div>
   ${loading||error?"":renderBody(data)}${loading||error?"":links(data)}</section>`;
   container.querySelector("form")?.addEventListener("submit",event=>{
    event.preventDefault();const f=new FormData(event.currentTarget);
    const nextPlayer=String(f.get("playerId")??state.playerId);
    const oldPlayer=String(last?.player?.player_id??last?.player?.id??state.playerId);
-   state={playerId:nextPlayer,from:String(f.get("from")||""),to:String(f.get("to")||""),field:String(f.get("field")??state.field),familySeasonId:nextPlayer===oldPlayer?String(f.get("familySeasonId")||""):""};
+   const coachScope=String(f.get("coachScope")||"active");
+   state={coachScope,playerId:id==="COACHES"&&coachScope==="mine"?"":nextPlayer,from:String(f.get("from")||""),to:String(f.get("to")||""),field:String(f.get("field")??state.field),familySeasonId:nextPlayer===oldPlayer?String(f.get("familySeasonId")||""):""};
    if(id==="PLAYERS")setPlayerValuation(state.field);
    void load();
   });
