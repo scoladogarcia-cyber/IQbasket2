@@ -4,7 +4,7 @@ import {resolvePackageNavigation} from "../../domain/commercial/PackageNavigatio
 import {TranslationStore} from "../../services/TranslationStore.js";
 import {I18n} from "../../services/I18nService.js";
 import {ROUTE_PERMISSIONS} from "../../security/permissions.js";
-import {PackageDashboardService,PACKAGE_READ} from "../../services/commercial/PackageDashboardService.js";
+import {PackageDashboardService,PACKAGE_READ,dashboardDeadline} from "../../services/commercial/PackageDashboardService.js";
 import {PACKAGE_DASHBOARD_LOCALES} from "../../locales/packageDashboardsV91.js";
 import {getPlayerValuation,setPlayerValuation} from "../PlayerValuationPreference.js";
 import {observed} from "../../domain/commercial/PackageDashboardMetrics.js";
@@ -19,8 +19,8 @@ const styles=`<style>
 .iq-pd h1,.iq-pd h2,.iq-pd p{margin:0}.iq-pd h1{font-size:clamp(22px,3.5vw,32px);line-height:1.2}
 .iq-pd h2{font-size:17px;line-height:1.35}
 .iq-pd-hero{background:linear-gradient(125deg,#35215d,#6342a0);color:#fff;border-radius:16px;padding:20px;display:grid;gap:8px}
-.iq-pd-hero p{color:#f0e9ff;overflow-wrap:anywhere}
-.iq-pd-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.iq-pd-filters label{display:grid;gap:4px;font-size:13px;flex:1 1 130px}
+.iq-pd-hero h1{color:#fff!important}.iq-pd-hero p{color:#f0e9ff;overflow-wrap:anywhere}
+.iq-pd-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.iq-pd-filters label{display:grid;gap:4px;font-size:13px;flex:1 1 145px;min-width:0}.iq-pd-filters input,.iq-pd-filters select{width:100%;min-width:0;max-width:100%}.iq-pd-filters input[type=date]{appearance:none;-webkit-appearance:none}.iq-pd-athletes{display:grid;gap:8px}.iq-pd-athletes summary{cursor:pointer;min-height:44px;padding:10px;border:1px solid #b7b0cc;border-radius:8px}.iq-pd-athlete-list{display:grid;gap:6px}.iq-pd-athlete-list button{background:var(--card-bg,#fff);color:var(--text-primary,#172033);text-align:left;overflow-wrap:anywhere}.iq-pd-athlete-list button[aria-pressed=true]{background:#593592;color:white}.iq-pd-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px}.iq-pd-pagination button:disabled{opacity:.5;cursor:default}
 .iq-pd input,.iq-pd select,.iq-pd button,.iq-pd a{min-height:44px;font:inherit;border:1px solid #b7b0cc;border-radius:8px;padding:8px;color:#172033;background:#fff}
 .iq-pd button{background:#593592;color:#fff;cursor:pointer;font-weight:700}
 .iq-pd :focus-visible{outline:3px solid #9664ed;outline-offset:3px}
@@ -33,7 +33,7 @@ const styles=`<style>
 .iq-pd-row span{overflow-wrap:anywhere;font-size:13px}.iq-pd-row strong{font-variant-numeric:tabular-nums;font-size:14px}
 .iq-pd-chart{display:grid;gap:9px}.iq-pd-track{height:8px;background:#ddd5ee;border-radius:6px;overflow:hidden}.iq-pd-fill{height:100%;background:#7451b8;border-radius:6px}.iq-pd-fill[data-negative]{background:#b45309}
 .iq-pd-linkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:8px}.iq-pd-linkgrid a{text-decoration:none;display:flex;align-items:center;font-weight:600;overflow-wrap:anywhere}
-@media(max-width:720px){.iq-pd-columns{grid-template-columns:1fr}.iq-pd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.iq-pd-filters input,.iq-pd-filters select{width:100%}}
+@media(max-width:720px){.iq-pd-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.iq-pd-filters button[type=submit]{grid-column:1/-1}.iq-pd-columns{grid-template-columns:1fr}.iq-pd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.iq-pd-filters input,.iq-pd-filters select{width:100%}}
 @media(max-width:350px){.iq-pd-kpis{grid-template-columns:1fr}}
 </style>`;
 export async function renderPackageHome(container,route,auth,context={}){
@@ -51,7 +51,7 @@ export async function renderPackageHome(container,route,auth,context={}){
   container.textContent=TranslationStore.t("packages.unavailable");return;
  }
  let state={playerId:"",from:"",to:"",familySeasonId:"",coachScope:"active",field:getPlayerValuation().field};
- let seq=0, last=null;
+ let seq=0, last=null, familyPage=0, familyMenuOpen=false;
  const format=(v,suffix="")=>observed(v)===null?t("noData"):esc(new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(Number(v))+suffix);
  const stat=(k,v,suffix="")=>`<article class="iq-pd-kpi"><span>${t(k)}</span><strong>${format(v,suffix)}</strong></article>`;
  const cards=items=>`<div class="iq-pd-kpis">${items.join("")}</div>`;
@@ -97,23 +97,33 @@ export async function renderPackageHome(container,route,auth,context={}){
  function filters(data){
   const players=data?.players||[];
   const selected=data?.player?.player_id??data?.player?.id??state.playerId;
-  const select=id!=="TEAMS"&&!(id==="COACHES"&&state.coachScope==="mine")&&players.length?`<label>${t("player")}<select name="playerId">${id==="COACHES"?`<option value="">${t("all")}</option>`:""}${players.map(p=>{const pid=p.player_id??p.id;return `<option value="${esc(pid)}" ${String(pid)===String(selected)?"selected":""}>${esc(name(p)||dict.choosePlayer)}</option>`;}).join("")}</select></label>`:"";
+  const select=id!=="TEAMS"&&id!=="FAMILIES"&&!(id==="COACHES"&&state.coachScope==="mine")&&players.length?`<label>${t("player")}<select name="playerId">${id==="COACHES"?`<option value="">${t("all")}</option>`:""}${players.map(p=>{const pid=p.player_id??p.id;return `<option value="${esc(pid)}" ${String(pid)===String(selected)?"selected":""}>${esc(name(p)||dict.choosePlayer)}</option>`;}).join("")}</select></label>`:"";
   const seasons=id==="FAMILIES"&&data?.seasons?.length?`<label>${t("season")}<select name="familySeasonId"><option value="">${t("all")}</option>${data.seasons.map(s=>`<option value="${esc(s.team_season_id)}" ${String(s.team_season_id)===state.familySeasonId?"selected":""}>${esc([s.team_name,s.season_name].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`:"";
   const coach=id==="COACHES"?`<label>${t("coachScope")}<select name="coachScope"><option value="active" ${state.coachScope==="active"?"selected":""}>${t("activeTeam")}</option><option value="mine" ${state.coachScope==="mine"?"selected":""}>${t("mySessions")}</option></select></label>`:"";
   return `<form class="iq-pd-filters">${coach}${select}${seasons}<label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${id==="PLAYERS"?`<label>${t("valuation")}<select name="field"><option value="pir" ${state.field==="pir"?"selected":""}>PIR</option><option value="efficiency" ${state.field==="efficiency"?"selected":""}>FIBA (EFF)</option></select></label>`:""}<button type="submit">${t("apply")}</button></form>`;
+ }
+ function familySelector(data){
+  if(id!=="FAMILIES"||!data?.players?.length)return "";
+  const players=data.players,selected=String(data.player?.player_id??data.player?.id??state.playerId),pages=Math.ceil(players.length/10);
+  familyPage=Math.min(Math.max(0,familyPage),pages-1);
+  const choices=players.slice(familyPage*10,familyPage*10+10);
+  return `<details class="iq-pd-athletes" ${familyMenuOpen?"open":""}><summary>${t("chooseAthlete")}: <strong>${esc(name(data.player)||"")}</strong></summary><div class="iq-pd-athlete-list">${choices.map(p=>{const pid=String(p.player_id??p.id);return `<button type="button" data-family-player="${esc(pid)}" aria-pressed="${pid===selected}">${esc(name(p)||dict.choosePlayer)}</button>`;}).join("")}</div>${pages>1?`<div class="iq-pd-pagination"><button type="button" data-family-page="-1" ${familyPage===0?"disabled":""}>${t("previousPage")}</button><span>${t("page")} ${familyPage+1}/${pages}</span><button type="button" data-family-page="1" ${familyPage===pages-1?"disabled":""}>${t("nextPage")}</button></div>`:""}</details>`;
  }
  function show(data,error=false,loading=false){
   if(!current())return;
   const scope=data?.scope||service.activeScope();
   const header=id==="FAMILIES"?[name(data?.player),data?.review?scope.teamName:data?.player?.team_name,data?.review?scope.seasonName:data?.player?.season_name]:id==="COACHES"&&state.coachScope==="mine"?[dict.mySessions]:[scope.teamName,scope.seasonName,id==="PLAYERS"?name(data?.player):""];
   container.innerHTML=styles+`<section class="iq-pd" data-package-dashboard="${id}"><header class="iq-pd-hero"><p>${translate(pkg.titleKey)}</p><h1>${t(id.toLowerCase())}</h1><p>${esc(header.filter(Boolean).join(" · "))}</p></header>
-  <p class="iq-pd-note">${t(id==="FAMILIES"?"familyNote":id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${filters(data||last)}
-  <div role="status" aria-live="polite">${loading?t("loading"):error?t(error==="period"?"invalidPeriod":"unavailable"):data?.partial?t("partial"):""}</div>
-  ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${loading||error?"":renderBody(data)}${loading||error||data?.review?"":links(data)}</section>`;
+  <p class="iq-pd-note">${t(id==="FAMILIES"?(data?.review?"familyReview":"familyNote"):id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${familySelector(data||last)}${filters(data||last)}
+  <div role="status" aria-live="polite">${loading?t(data?"loadingDetails":"loading"):error?t(error==="period"?"invalidPeriod":error==="timeout"?"loadTimedOut":"unavailable"):data?.partial?t("partial"):""}</div>
+  ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${data&&!error?renderBody(data):""}${data&&!error&&!data.review?links(data):""}</section>`;
+  container.querySelector(".iq-pd-athletes")?.addEventListener("toggle",event=>{familyMenuOpen=event.currentTarget.open;});
+  container.querySelectorAll("[data-family-page]").forEach(button=>button.addEventListener("click",()=>{familyPage+=Number(button.dataset.familyPage);familyMenuOpen=true;show(data,error,loading);}));
+  container.querySelectorAll("[data-family-player]").forEach(button=>button.addEventListener("click",()=>{state={...state,playerId:button.dataset.familyPlayer,familySeasonId:""};familyMenuOpen=false;void load();}));
   container.querySelector("[data-retry-dashboard]")?.addEventListener("click",()=>void load());
   container.querySelector("form")?.addEventListener("submit",event=>{
    event.preventDefault();const f=new FormData(event.currentTarget);
-   const nextPlayer=String(f.get("playerId")??state.playerId);
+   const nextPlayer=String(f.get("playerId")??(id==="FAMILIES"?last?.player?.player_id??state.playerId:state.playerId));
    const oldPlayer=String(last?.player?.player_id??last?.player?.id??state.playerId);
    const coachScope=String(f.get("coachScope")||"active");
    state={coachScope,playerId:id==="COACHES"&&coachScope==="mine"?"":nextPlayer,from:String(f.get("from")||""),to:String(f.get("to")||""),field:String(f.get("field")??state.field),familySeasonId:nextPlayer===oldPlayer?String(f.get("familySeasonId")||""):""};
@@ -124,9 +134,20 @@ export async function renderPackageHome(container,route,auth,context={}){
  async function load(){
   const n=++seq;
   if(state.from&&state.to&&state.from>state.to){show(last,"period");return;}
-  show(last,false,true);
-  try{const data=await service.load(id,state);if(n!==seq||!current())return;last=data;show(data);}
-  catch(error){if(n===seq&&current()){console.warn("[PackageDashboard]",id,error?.code||"LOAD_FAILED");show(last,true);}}
+  show(null,false,true);
+  let partial=null;
+  try{
+   const data=await dashboardDeadline(service.load(id,{...state,onProgress:value=>{if(n===seq&&current()){partial=value;show(value,false,true);}}}),25000);
+   if(n!==seq||!current())return;
+   last=data;
+   if(id==="FAMILIES"&&data.player){state.playerId=String(data.player.player_id??data.player.id);const ix=data.players.findIndex(p=>String(p.player_id??p.id)===state.playerId);if(ix>=0)familyPage=Math.floor(ix/10);}
+   show(data);
+  }catch(error){
+   if(n!==seq||!current())return;
+   console.warn("[PackageDashboard]",id,error?.code||"LOAD_FAILED");
+   if(partial){last=partial;show({...partial,partial:true});}else show(null,error?.message==="DASHBOARD_TIMEOUT"?"timeout":true);
+  }finally{if(n===seq)seq++;}
+
  }
  await load();
 }
