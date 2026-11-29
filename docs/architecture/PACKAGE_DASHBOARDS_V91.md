@@ -1,19 +1,23 @@
-# Four package dashboards V91 — integration candidate
+# Four package dashboards V91
 
-This branch replaces the link-only package home with a common responsive shell and four independent read projections. General navigation, existing data entry, PBP and all database schemas remain untouched.
+All four package home routes use a responsive common shell with independently scoped read services. Existing General navigation, statistical calculations, data entry and historical rows are preserved.
 
-- `domain/commercial/PackageDashboardMetrics.js`: strict team-season and date selection, null-aware projections, canonical BoxScoreCalculator and StatsEngine reuse, confirmed attendance only.
-- `services/commercial/PackageDashboardService.js`: existing authenticated resource scope plus separate functional permission per package; no new grants. Team/player data use the authorized active DataStore projection; coach data read existing RLS-protected training rows in pages with an explicit overflow error. Family uses only the existing relationship/entitlement-checked RPCs; unknown/unlinked player is rejected. Player passport requires existing server snapshot authorization.
-- `views/commercial/PackageHomeView.js`: four KPI views, selectors, responsive trend rows, scoped quick links, escaped dynamic text and stale-request guard.
-- `locales/packageDashboardsV91.js`: ES, CA, EN, FR new UI copy.
-- `tests/package-dashboard-metrics-v91.mjs` and `tests/package-dashboards-v91-browser.mjs`: pure calculation and deterministic browser/permission tests; wired into existing package workflow.
+## Files and responsibilities
+- `domain/commercial/PackageDashboardMetrics.js`: played-state, team/season/period isolation, canonical PIR/FIBA and shot-map engine reuse, observed lineups, attendance and confirmed modality, objective cycle projection.
+- `services/commercial/PackageAccessService.js`: contextual RBAC plus server-side existing entitlement check (advanced analytics, training management, player passport, family profile). Admin navigation remains available for internal rollout; global superadmin data review is explicitly verified by the existing backend RPC, not inferred from local state. Family always requires a real linked beneficiary and a license.
+- `services/commercial/PackageDashboardService.js`: read-only scoped data, paginated event/lineup/training evidence, multi-context sessions registered by current coach; own-player identity constraint. No broad or synthetic fallback on denied access.
+- `services/family/FamilyWorkspaceService.js`: complete family period read via V91 RPC, without mixing career totals and date-filtered data.
+- `views/commercial/PackageHomeView.js`: responsive views, period/player filters, family team-season filter and agenda, coach cross-context selector, shot charts, recorded lineups, shared goals and authorized quick links.
+- `index.js`, `views/LayoutView.js`, `domain/commercial/PackageNavigationPolicy.js`: connect server-verified capabilities to route/menu presentation without removing existing legacy routes.
+- `locales/packageDashboardsV91.js`: ES/CA/EN/FR.
+- `supabase/migrations/20261129102344_package_dashboard_family_period_v91.sql`: applied additive private read helper plus public security-invoker wrapper; authenticated only; checks verified child relation and separate feature entitlement; transactional unauthorized and real-link smoke checks. Ready copy documents the rollout. No sports-table or subscription mutations.
+- `tests/package-dashboard-metrics-v91.mjs`, `tests/package-dashboards-v91-browser.mjs`: calculation, scope, unknown values, four languages, phone/tablet/desktop, family filters and denied resources. Existing package workflow runs both. Family passport browser runner pinned to Ubuntu 24.04 to retain Playwright 1.55 compatibility.
 
-## Release blockers / scope still incomplete
-Do NOT merge or deploy as a complete approved release until verified:
-1. Existing package policy still exposes package routes to admin/superadmin only. A trusted server-side product entitlement snapshot, independently licensed beneficiaries and backend commercial operation guards remain separate work. Never derive a subscription from a client role or grant a new role just to show a dashboard.
-2. Family uses verified linked-player directory; admins without a valid link see an empty state rather than gaining access. Family career totals are explicitly lifetime; date filters affect only recent RPC records (bounded history). Complete authorized season/date family aggregation and calendar/objectives require separate server work.
-3. Coach dashboard currently team-season scoped; no independent coach ownership or invitations, no new evaluations, and no reliable per-area workload yet. Player profile uses authorized current-season data; no fabricated skills/objectives or self-reports. Team net rating remains unknown without verified rival possessions; detailed maps/quintets are existing links, not inline widgets.
-4. Actual authenticated staging/production-like read checks, complete role/license/resource denial matrix, historical snapshot verification, and regression of all existing workflows are still required. The branch performs no writes to sporting tables and no migration. No database backup claimed or performed.
-5. The complete release should integrate all four dashboards together, not merge this candidate alone merely because fixture tests pass.
+## Production data verification
+Before and after additive migration, five table fingerprints matched exactly: games 33; game_events 3181; player_game_stats 358; training_sessions 39; training_participants 348. This is an integrity comparison, not a full database backup. Public endpoint is SECURITY INVOKER and anonymous execution is revoked. Supabase security advisors reported no lint referencing V91.
 
-Rollback before release: discard/revert the branch, leaving main and the database untouched.
+## Explicit limits and release conditions
+- The existing commercial catalog still has only FAMILY_FREE as an active subscription; paid plans are drafts. No plans or grants are activated. Dashboard capability gating reuses the existing entitlements; future separate paid SKUs and a coach-specific billing subject need commercial approval and schema work. Existing shared module authorization stays intact.
+- Cross-context coach view counts sessions *registered by* that authenticated coach, not sessions inferred to have been led by them. Standalone coaches with no team-season context still need a new workspace model and invitation workflow; current training tables require team_season_id.
+- Net rating is unknown where opponent possession evidence cannot be verified. Existing source statistics are not overwritten or extrapolated. Shot charts only show actual coordinates; lineups only use recorded five-player data. Goals use the current cycle, not inferred percentages of talent.
+- Existing general dashboard stays unchanged. The four package views share one release; only merge after current-head regression and actual authenticated verification. Do not claim that fixture tests constitute a production login smoke test.
