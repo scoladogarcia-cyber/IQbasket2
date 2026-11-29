@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {observed,average,scopedGames,teamProjection,playerProjection,valuation,trainingProjection} from "../domain/commercial/PackageDashboardMetrics.js";
+import {observed,average,scopedGames,teamProjection,playerProjection,valuation,trainingProjection,objectiveProjection} from "../domain/commercial/PackageDashboardMetrics.js";
 import {BoxScoreCalculator} from "../domain/stats/BoxScoreCalculator.js";
 import {PACKAGE_DASHBOARD_LOCALES} from "../locales/packageDashboardsV91.js";
 assert.equal(observed(null),null);assert.equal(observed(""),null);assert.equal(observed(0),0);assert.equal(average([0,null]),null);
@@ -29,4 +29,11 @@ assert.equal(trainingProjection(sessions,"2026-11-29").minutes,60);
 assert.equal(trainingProjection([{...session,participants:[{...participant,participated_minutes:null}]}],"2026-11-29","p").minutes,null);
 assert.equal(trainingProjection([{...session,participants:[]}],"2026-11-29").attendance,null);
 for(const lang of ["es","ca","en","fr"])assert.deepEqual(Object.keys(PACKAGE_DASHBOARD_LOCALES[lang]),Object.keys(PACKAGE_DASHBOARD_LOCALES.es));
+const classified={...session,metadata:{session_kind:"TEAM",session_kind_review:"REVIEWED",training_focus_codes:["TECHNICAL","TECHNICAL","PHYSICAL","invalid"]}};
+const provisional={...session,id:"another",metadata:{session_kind:"TECHNIFICATION",session_kind_review:"PENDING"}};
+const modalities=trainingProjection([classified,provisional],"2026-11-29");
+assert.deepEqual(modalities.modality,{TEAM:1,TECHNIFICATION:0,UNKNOWN:1});
+assert.equal(modalities.focuses.TECHNICAL,1);assert.equal(modalities.focuses.PHYSICAL,1);assert.equal(modalities.unclassifiedFocus,1);
+assert.equal(objectiveProjection({allowed:false,current_cycle:{actions:[{title:"private",status:"COMPLETED"}]}}),null);
+assert.deepEqual(objectiveProjection({allowed:true,current_cycle:{actions:[{title:"A",status:"COMPLETED"},{title:"B",status:"PLANNED"},{title:"C",status:"SKIPPED"}]}}),{completed:1,total:2,actions:[{title:"A",status:"COMPLETED"},{title:"B",status:"PLANNED"}]});
 console.log("PACKAGE_DASHBOARD_METRICS_OK");
