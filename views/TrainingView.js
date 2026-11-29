@@ -137,6 +137,7 @@ export class TrainingView {
     // visible page so searching/pagination never drops already selected players.
     this.trainingPlayerSelection = new Set();
     this.trainingGuestDirectoryOpen = false;
+    this.trainingRosterPage = 1;
     this.trainingSelectedIdentities = new Map();
     this.trainingPlayerSelectionKey = "";
     this.trainingPlayerQuery = "";
@@ -463,6 +464,7 @@ export class TrainingView {
     this.trainingPlayerSelection = new Set(ids.filter(Boolean));
     if(!selectedIds){this.trainingGuestDirectoryOpen=false;this.trainingSelectedIdentities.clear();}
     this.trainingPlayerSelectionKey = this._trainingSelectionKey(date);
+    this.trainingRosterPage = 1;
     this.trainingPlayerQuery = "";
     this.trainingPlayerPage = 1;
   }
@@ -573,6 +575,10 @@ export class TrainingView {
 
     const roster=this._eligiblePlayers(date).map(p=>({...p,player_id:p.id,is_current_roster:true}));
     const rosterIds=new Set(roster.map(p=>String(p.player_id)));
+    const rosterPages=Math.max(1,Math.ceil(roster.length/TRAINING_PLAYER_PAGE_SIZE));
+    this.trainingRosterPage=Math.min(rosterPages,Math.max(1,this.trainingRosterPage));
+    const rosterStart=(this.trainingRosterPage-1)*TRAINING_PLAYER_PAGE_SIZE;
+    const rosterPageRows=roster.slice(rosterStart,rosterStart+TRAINING_PLAYER_PAGE_SIZE);
     for(const row of roster)this.trainingSelectedIdentities.set(String(row.player_id),row);
     const directory=state||{rows:[],page:1,pages:0,total:0};
     for(const row of directory.rows||[])this.trainingSelectedIdentities.set(String(row.player_id||row.id),row);
@@ -594,7 +600,12 @@ export class TrainingView {
           <button type="button" class="p360-link-btn" id="p360-clear-visible-players">${escapeHtml(this.t("training.history.clearVisible","Desmarcar visibles"))}</button>
           <button type="button" class="p360-link-btn" id="p360-clear-all-players">${escapeHtml(this.t("player360.training.clear_all","Ninguno"))}</button>
         </div>
-        <div class="p360-player-check-grid p360-roster-grid">${this._renderTrainingPlayerRows(roster)}</div>
+        <div class="p360-player-check-grid p360-roster-grid">${this._renderTrainingPlayerRows(rosterPageRows)}</div>
+        ${rosterPages>1?`<div class="p360-player-pagination p360-roster-pagination">
+          <button type="button" class="p360-secondary-btn p360-roster-prev" ${this.trainingRosterPage<=1?"disabled":""}>← ${escapeHtml(this.t("training.history.previous","Anteriores"))}</button>
+          <span aria-live="polite">${escapeHtml(this.t("training.history.page","Página {page} de {pages}",{page:this.trainingRosterPage,pages:rosterPages}))} · ${roster.length}</span>
+          <button type="button" class="p360-secondary-btn p360-roster-next" ${this.trainingRosterPage>=rosterPages?"disabled":""}>${escapeHtml(this.t("training.history.next","Siguientes"))} →</button>
+        </div>`:""}
         ${selectedGuests.length?`<strong>${escapeHtml(this.t("training.history.guestsAdded","Otros jugadores seleccionados"))}</strong><div class="p360-player-check-grid p360-selected-guests">${this._renderTrainingPlayerRows(selectedGuests)}</div>`:""}
         <button type="button" class="p360-secondary-btn" id="p360-toggle-guest-directory" aria-expanded="${this.trainingGuestDirectoryOpen}">${escapeHtml(this.t(this.trainingGuestDirectoryOpen?"training.history.closeGuests":"training.history.addGuests",this.trainingGuestDirectoryOpen?"Cerrar directorio":"Añadir otros jugadores"))}</button>
         ${this.trainingGuestDirectoryOpen?`<section class="p360-guest-directory">
@@ -2344,6 +2355,16 @@ export class TrainingView {
       }, 220);
     });
 
+    // Independent page counters: navigating the roster never changes the guest page
+    // or the selected ID set. The full roster is already available in memory.
+    directory.querySelector(".p360-roster-prev")?.addEventListener("click",()=>{
+      this.trainingRosterPage=Math.max(1,this.trainingRosterPage-1);
+      this._refreshTrainingPlayerOptions(container,date);
+    });
+    directory.querySelector(".p360-roster-next")?.addEventListener("click",()=>{
+      this.trainingRosterPage++;
+      this._refreshTrainingPlayerOptions(container,date);
+    });
     directory.querySelector(".p360-player-prev")?.addEventListener("click", () => {
       this._refreshTrainingPlayerOptions(container, date, {
         query: this.trainingPlayerQuery,

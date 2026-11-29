@@ -31,4 +31,5 @@ jobs:
       - run: node tests/package-navigation-ui.mjs
       - run: node tests/dashboard-v86-mobile-ui.mjs
       - run: node tests/training-history-v89-browser.mjs
+      - run: node tests/training-roster-pagination-browser.mjs
       - run: npm run build

@@ -21,3 +21,5 @@ Stable shared navigation, separate training entry for the modular menus, page si
 
 ## Participant selector refinement
 Full date-eligible roster remains separate from the on-demand registered-player directory (10 server-paginated results). Selected guests remain visible across pages. Roster matches in directory are informational, not duplicate checkbox controls. No global access expansion or cache fallback on directory denial. Edit supports adding registered guests later; notes remain free text, never a synthetic player or attendance record. No database migration.
+
+The habitual roster selector also uses independent pages of ten. Roster and guest pagination preserve the global selected IDs and per-player minute overrides. Select roster selects every eligible player, not just the visible page. No database or permission changes.
