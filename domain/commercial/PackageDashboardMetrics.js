@@ -1,6 +1,7 @@
 /** Read-only dashboard projections. No persistence, identity inference or synthetic scores. */
 import { confirmedTrainingModality } from "../player360/TrainingModality.js";
 import { TRAINING_FOCUS_CODES } from "../../config/trainingEditV54.config.js";
+import { buildGameShotMaps } from "../analytics/GameReportShotMaps.js";
 import { StatsEngine } from "../../engine/StatsEngine.js";
 import { BoxScoreCalculator } from "../stats/BoxScoreCalculator.js";
 import { selectScopedPlayerStatsV81 } from "../stats/StatScopeV81.js";
@@ -13,7 +14,8 @@ export const average = values=>values.length&&values.every(v=>v!==null)?values.r
 export const sum = values=>values.length&&values.every(v=>v!==null)?values.reduce((a,b)=>a+b,0):null;
 export const scoreFor = g=>get(g,["team_score","teamScore","our_score"]);
 export const scoreAgainst = g=>get(g,["opponent_score","opponentScore","opp_score"]);
-const final = g=>["COMPLETED","FINISHED","CLOSED","FINALIZADO","FINAL"].includes(String(g.status||"").toUpperCase());
+export const isFinishedGame = g=>g.play_state!=null&&g.play_state!==""?String(g.play_state).toUpperCase()==="FINISHED":["COMPLETED","FINISHED","CLOSED","FINALIZADO","FINAL"].includes(String(g.status||"").toUpperCase());
+const final=isFinishedGame;
 export function scopedGames(games,scope,from,to){
  return rows(games).filter(g=>String(g.team_id??g.teamId??"")===String(scope.teamId)&&
  (g.team_season_id??g.teamSeasonId ? String(g.team_season_id??g.teamSeasonId)===String(scope.teamSeasonId) : !!scope.legacySeasonId&&String(g.season_id??g.seasonId??"")===String(scope.legacySeasonId))&&inPeriod(g,from,to));
@@ -88,4 +90,25 @@ export function trainingProjection(sessions,today,playerId=""){
  attendance:known.length?100*present.length/known.length:null,
  results:completed.filter(participated).map(s=>({date:dateOf(s),label:s.title,value:playerId?sum(rows(s.participants).filter(p=>String(p.player_id)===String(playerId)&&["PRESENT","PARTIAL"].includes(p.attendance_status)).map(p=>observed(p.participated_minutes))):observed(s.duration_minutes)})).sort((a,b)=>a.date.localeCompare(b.date)),
  upcoming:relevant.filter(s=>s.status==="PLANNED"&&dateOf(s)>today&&included(s)).sort((a,b)=>dateOf(a).localeCompare(dateOf(b)))};
+}
+
+/** No synthetic lineups: only observed five-player combinations with recorded time. */
+export function lineupProjection(items,players){
+ const names=new Map(rows(players).map(p=>[String(p.id),p.name||[p.first_name??p.firstName,p.last_name??p.lastName].filter(Boolean).join(" ")]));
+ const grouped=new Map();
+ for(const row of rows(items)){
+  const ids=Array.isArray(row.player_ids)?row.player_ids.map(String).sort():[];
+  const seconds=observed(row.seconds_played),forPoints=observed(row.points_for),against=observed(row.points_against);
+  if(ids.length!==5||new Set(ids).size!==5||!ids.every(id=>names.has(id))||seconds===null||seconds<=0)continue;
+  const key=JSON.stringify(ids),v=grouped.get(key)||{names:ids.map(id=>names.get(id)),seconds:0,forPoints:0,against:0,complete:true,games:new Set()};
+  v.seconds+=seconds;v.games.add(String(row.game_id));
+  if(forPoints===null||against===null)v.complete=false;else{v.forPoints+=forPoints;v.against+=against;}
+  grouped.set(key,v);
+ }
+ return [...grouped.values()].map(v=>({names:v.names,minutes:v.seconds/60,games:v.games.size,differential:v.complete?v.forPoints-v.against:null})).sort((a,b)=>b.minutes-a.minutes);
+}
+export function shotProjection(events,games,playerId=null){
+ const ids=new Set(rows(games).filter(final).map(g=>String(g.id)));
+ const selected=rows(events).filter(e=>ids.has(String(e.game_id??e.gameId))&&(!playerId||String(e.player_id??e.playerId)===String(playerId)));
+ return buildGameShotMaps(selected).our;
 }
