@@ -520,13 +520,15 @@ async function runViewport(browser, name, viewport) {
   await page.locator("#p360-create-training-panel").evaluate(el => { el.open = true; });
   await page.fill("#p360-training-date", "2026-01-15");
   await page.dispatchEvent("#p360-training-date", "change");
-  let playerOptions = await page.locator('input[name="p360-training-player"]').count();
-  assertCondition(playerOptions === 1, name, "La elegibilidad por fecha no filtra jugadores");
+  let playerOptions = await page.locator('.p360-roster-grid input[name="p360-training-player"]').count();
+  assertCondition(playerOptions === 1, name, "La elegibilidad por fecha no filtra la plantilla");
+  assertCondition(await page.locator('.p360-selected-guests input[name="p360-training-player"]:checked').count() === 1, name, "El cambio de fecha ha perdido un participante seleccionado");
 
   await page.fill("#p360-training-date", "2026-02-10");
   await page.dispatchEvent("#p360-training-date", "change");
-  playerOptions = await page.locator('input[name="p360-training-player"]').count();
+  playerOptions = await page.locator('.p360-roster-grid input[name="p360-training-player"]').count();
   assertCondition(playerOptions === 2, name, "La elegibilidad posterior no incorpora al jugador");
+  assertCondition(await page.locator('.p360-selected-guests input[name="p360-training-player"]').count() === 0, name, "Un participante aparece duplicado al recuperar elegibilidad");
 
   await page.click("#p360-select-all-players");
   await page.locator('input[name="p360-training-focus"][value="TECHNICAL"]').evaluate(el => {

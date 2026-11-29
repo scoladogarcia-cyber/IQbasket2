@@ -6,7 +6,7 @@
  * in another UI grants permission to browse unrelated players.
  */
 
-export const TRAINING_PLAYER_PAGE_SIZE = 15;
+export const TRAINING_PLAYER_PAGE_SIZE = 10;
 
 export class TrainingPlayerDirectoryService {
   constructor(supabaseClient = null) {

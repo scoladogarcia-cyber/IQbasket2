@@ -9,7 +9,7 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const view = read("../views/TrainingView.js");
 const sql = read("../supabase/migrations/20261004183000_training_player_directory_v56.sql");
 
-assert.equal(TRAINING_PLAYER_PAGE_SIZE, 15);
+assert.equal(TRAINING_PLAYER_PAGE_SIZE, 10);
 assert.match(sql,/iq_v56_search_training_players/);
 assert.match(sql,/least\(15/);
 assert.match(sql,/iq_v4_can_manage_training/);
@@ -22,7 +22,7 @@ assert.match(sql,/grant execute on function public\.iq_v56_search_training_playe
 for (const marker of [
   "p360-player-search",
   "p360-player-pagination",
-  "máximo 15",
+  "máximo 10",
   "Plantilla actual",
   "Seleccionar visibles",
   "trainingPlayerSelection",
@@ -52,10 +52,10 @@ const result = await service.search({
   page: 2,
   pageSize: 999
 });
-assert.equal(rpcArgs.p_page_size, 15);
+assert.equal(rpcArgs.p_page_size, 10);
 assert.equal(rpcArgs.p_page, 2);
 assert.equal(rpcArgs.p_query, "ada");
 assert.equal(result.total, 31);
-assert.equal(result.pages, 3);
+assert.equal(result.pages, 4);
 
-console.log("PASS Training V56: secure paginated player directory capped at 15 rows.");
+console.log("PASS Training V56: secure paginated player directory capped at 10 rows.");

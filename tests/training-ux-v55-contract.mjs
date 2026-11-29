@@ -31,7 +31,7 @@ assert.match(completeView,/p360-v67-unified-edit/);
 assert.match(completeView,/v55-simplified-edit/);
 assert.match(completeView,/Contenido trabajado y observaciones/);
 assert.match(completeView,/Jugadores y tiempo individual/);
-assert.match(completeView,/Añadir otro jugador/);
+assert.match(completeView,/Añadir otros jugadores/);
 assert.match(completeView,/añadirlos al entrenamiento no los incorpora a la plantilla/);
 
 for (const marker of [

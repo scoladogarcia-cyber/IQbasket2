@@ -15,6 +15,9 @@ import { TranslationStore } from "../services/TranslationStore.js";
 import { I18n } from "../services/I18nService.js";
 import { Permission } from "../security/PermissionService.js";
 import { TrainingService } from "../services/player360/TrainingService.js";
+import { TRAINING_HISTORY_PAGE_SIZE } from "../config/training-development.config.js";
+import { confirmedTrainingModality, TRAINING_MODALITIES } from "../domain/player360/TrainingModality.js";
+import { summarizeTrainingParticipation } from "../domain/player360/TrainingDevelopmentEvidence.js";
 import { trainingValidationIssuesV83, trainingValidationErrorCodeV83 } from "../services/player360/TrainingValidationPreflightV83.js";
 import { buildTrainingOverviewV83 } from "../services/player360/TrainingOverviewAnalyticsV83.js";
 import {exportTrainingEvidenceCsvV75,previewTrainingEvidenceCsvV75} from "../services/exchange/TrainingEvidenceExchangeV75.js";
@@ -124,7 +127,7 @@ export class TrainingView {
     this.containerId = "dashboard-content-area";
     this.editingTrainingId = null;
     this.trainingDetailId = null;
-    this.trainingHistoryFilters = {from:"",to:"",kind:"",player:"",status:"ALL"};
+    this.trainingHistoryFilters = {from:"",to:"",kind:"",focus:"",player:"",status:"ALL"};
     this.trainingValidationFeedback = null;
     this.trainingHistoryPage = 1;
     this.trainingMinutesOverrides = new Map();
@@ -134,6 +137,9 @@ export class TrainingView {
     // V56 training player selector state. Selection is independent from the
     // visible page so searching/pagination never drops already selected players.
     this.trainingPlayerSelection = new Set();
+    this.trainingGuestDirectoryOpen = false;
+    this.trainingRosterPage = 1;
+    this.trainingSelectedIdentities = new Map();
     this.trainingPlayerSelectionKey = "";
     this.trainingPlayerQuery = "";
     this.trainingPlayerPage = 1;
@@ -457,7 +463,9 @@ export class TrainingView {
       ? (selectedIds || []).map(String)
       : this._eligiblePlayers(date).map(player => String(player.id));
     this.trainingPlayerSelection = new Set(ids.filter(Boolean));
+    if(!selectedIds){this.trainingGuestDirectoryOpen=false;this.trainingSelectedIdentities.clear();}
     this.trainingPlayerSelectionKey = this._trainingSelectionKey(date);
+    this.trainingRosterPage = 1;
     this.trainingPlayerQuery = "";
     this.trainingPlayerPage = 1;
   }
@@ -472,9 +480,8 @@ export class TrainingView {
   _trainingDirectoryFallback(date, query = "", page = 1) {
     const current = this._eligiblePlayers(date);
     const currentById = new Map(current.map(player => [String(player.id), player]));
-    const all = DataStore.getPlayerDirectory?.()
-      || DataStore.getTeamPlayers?.(this.teamId)
-      || current;
+    // Offline fallback is limited to the active roster, not a cross-club cache.
+    const all = current;
     const seen = new Set();
     const rows = [];
 
@@ -536,7 +543,7 @@ export class TrainingView {
     };
   }
 
-  _renderTrainingPlayerRows(rows = []) {
+  _renderTrainingPlayerRows(rows = [], {directory=false, rosterIds=new Set()}={}) {
     if (!rows.length) {
       return '<p class="p360-empty-inline">No hay jugadores que coincidan con la búsqueda.</p>';
     }
@@ -545,6 +552,7 @@ export class TrainingView {
       const id = String(player.player_id || player.id || "");
       const name = [player.first_name, player.last_name].filter(Boolean).join(" ") || playerName(player);
       const checked = this.trainingPlayerSelection.has(id);
+      if(directory&&rosterIds.has(id))return `<div class="p360-player-check"><span class="p360-player-main"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(this.t("training.history.inRoster","En plantilla"))}</small></span></div>`;
       const contextLabel = player.is_current_roster
         ? "Plantilla actual"
         : (player.team_name || (player.is_current_team ? "Histórico del equipo" : "Otro jugador"));
@@ -566,11 +574,17 @@ export class TrainingView {
     if (selectedIds) this._resetTrainingPlayerSelection(date, selectedIds);
     else this._ensureTrainingPlayerSelection(date);
 
-    const directory = state || this._trainingDirectoryFallback(
-      date,
-      this.trainingPlayerQuery,
-      this.trainingPlayerPage
-    );
+    const roster=this._eligiblePlayers(date).map(p=>({...p,player_id:p.id,is_current_roster:true}));
+    const rosterIds=new Set(roster.map(p=>String(p.player_id)));
+    const rosterPages=Math.max(1,Math.ceil(roster.length/TRAINING_PLAYER_PAGE_SIZE));
+    this.trainingRosterPage=Math.min(rosterPages,Math.max(1,this.trainingRosterPage));
+    const rosterStart=(this.trainingRosterPage-1)*TRAINING_PLAYER_PAGE_SIZE;
+    const rosterPageRows=roster.slice(rosterStart,rosterStart+TRAINING_PLAYER_PAGE_SIZE);
+    for(const row of roster)this.trainingSelectedIdentities.set(String(row.player_id),row);
+    const directory=state||{rows:[],page:1,pages:0,total:0};
+    for(const row of directory.rows||[])this.trainingSelectedIdentities.set(String(row.player_id||row.id),row);
+    const selectedGuests=[...this.trainingPlayerSelection].filter(id=>!rosterIds.has(id)).map(id=>({...this.trainingSelectedIdentities.get(id),player_id:id,is_current_roster:false,is_current_team:false}));
+    const visibleGuestIds=new Set(selectedGuests.map(p=>String(p.player_id||p.id)));
     const page = directory.page || 1;
     const pages = directory.pages || 0;
     const total = directory.total || 0;
@@ -578,40 +592,34 @@ export class TrainingView {
     return `
       <div class="p360-player-directory" data-date="${escapeHtml(date)}">
         <div class="p360-player-search-row">
-          <label>
-            <span>Buscar jugadores</span>
-            <input
-              type="search"
-              id="p360-player-search"
-              value="${escapeHtml(this.trainingPlayerQuery)}"
-              placeholder="Nombre, dorsal o equipo…"
-              autocomplete="off"
-            />
-          </label>
-          <span class="p360-selected-count" aria-live="polite">
-            ${this.trainingPlayerSelection.size} seleccionado${this.trainingPlayerSelection.size === 1 ? "" : "s"}
-          </span>
+          <strong>${escapeHtml(this.t("training.history.roster","Plantilla actual"))}</strong>
+          <span class="p360-selected-count" aria-live="polite">${this.trainingPlayerSelection.size} seleccionado${this.trainingPlayerSelection.size === 1 ? "" : "s"}</span>
         </div>
-
         <div class="p360-participant-tools">
-          <span class="p360-default-hint">La plantilla de la temporada actual aparece primero. Puedes buscar y añadir otros jugadores accesibles.</span>
-          <button type="button" class="p360-link-btn" id="p360-select-all-players">Plantilla actual</button>
-          <button type="button" class="p360-link-btn" id="p360-select-visible-players">Seleccionar visibles</button>
-          <button type="button" class="p360-link-btn" id="p360-clear-visible-players">Desmarcar visibles</button>
-          <button type="button" class="p360-link-btn" id="p360-clear-all-players">
-            ${escapeHtml(this.t("player360.training.clear_all", "Ninguno"))}
-          </button>
+          <button type="button" class="p360-link-btn" id="p360-select-all-players">${escapeHtml(this.t("training.history.selectRoster","Seleccionar plantilla"))}</button>
+          <button type="button" class="p360-link-btn" id="p360-select-visible-players">${escapeHtml(this.t("training.history.selectVisible","Seleccionar visibles"))}</button>
+          <button type="button" class="p360-link-btn" id="p360-clear-visible-players">${escapeHtml(this.t("training.history.clearVisible","Desmarcar visibles"))}</button>
+          <button type="button" class="p360-link-btn" id="p360-clear-all-players">${escapeHtml(this.t("player360.training.clear_all","Ninguno"))}</button>
         </div>
-
-        <div class="p360-player-check-grid">
-          ${this._renderTrainingPlayerRows(directory.rows || [])}
-        </div>
-
-        <div class="p360-player-pagination" aria-label="Paginación de jugadores">
-          <button type="button" class="p360-secondary-btn p360-player-prev" ${page <= 1 ? "disabled" : ""}>← Anterior</button>
-          <span>Página ${pages ? page : 0} de ${pages} · ${total} jugador${total === 1 ? "" : "es"} · máximo 15</span>
-          <button type="button" class="p360-secondary-btn p360-player-next" ${!pages || page >= pages ? "disabled" : ""}>Siguiente →</button>
-        </div>
+        <div class="p360-player-check-grid p360-roster-grid">${this._renderTrainingPlayerRows(rosterPageRows)}</div>
+        ${rosterPages>1?`<div class="p360-player-pagination p360-roster-pagination">
+          <button type="button" class="p360-secondary-btn p360-roster-prev" ${this.trainingRosterPage<=1?"disabled":""}>← ${escapeHtml(this.t("training.history.previous","Anteriores"))}</button>
+          <span aria-live="polite">${escapeHtml(this.t("training.history.page","Página {page} de {pages}",{page:this.trainingRosterPage,pages:rosterPages}))} · ${roster.length}</span>
+          <button type="button" class="p360-secondary-btn p360-roster-next" ${this.trainingRosterPage>=rosterPages?"disabled":""}>${escapeHtml(this.t("training.history.next","Siguientes"))} →</button>
+        </div>`:""}
+        ${selectedGuests.length?`<strong>${escapeHtml(this.t("training.history.guestsAdded","Otros jugadores seleccionados"))}</strong><div class="p360-player-check-grid p360-selected-guests">${this._renderTrainingPlayerRows(selectedGuests)}</div>`:""}
+        <button type="button" class="p360-secondary-btn" id="p360-toggle-guest-directory" aria-expanded="${this.trainingGuestDirectoryOpen}">${escapeHtml(this.t(this.trainingGuestDirectoryOpen?"training.history.closeGuests":"training.history.addGuests",this.trainingGuestDirectoryOpen?"Cerrar directorio":"Añadir otros jugadores"))}</button>
+        ${this.trainingGuestDirectoryOpen?`<section class="p360-guest-directory">
+          <label>${escapeHtml(this.t("training.history.searchGuests","Buscar jugadores disponibles"))}<input type="search" id="p360-player-search" value="${escapeHtml(this.trainingPlayerQuery)}" autocomplete="off"/></label>
+          <p class="p360-card-text">${escapeHtml(this.t("training.history.guestScope","Solo jugadores registrados a los que tienes acceso. No se modifica la plantilla."))}</p>
+          ${directory.unavailable?`<p role="status">${escapeHtml(this.t("training.history.directoryUnavailable","Directorio no disponible. Inténtalo de nuevo."))}</p>`:""}
+          <div class="p360-player-check-grid p360-guest-results">${(directory.rows||[]).map(row=>visibleGuestIds.has(String(row.player_id||row.id))?`<div class="p360-player-check"><span class="p360-player-main"><strong>${escapeHtml(playerName(row))}</strong><small>${escapeHtml(this.t("training.history.alreadyAdded","Ya incluido"))}</small></span></div>`:this._renderTrainingPlayerRows([row],{directory:true,rosterIds})).join("")||`<p>${escapeHtml(this.t("training.history.noGuests","No hay jugadores disponibles."))}</p>`}</div>
+          <div class="p360-player-pagination">
+            <button type="button" class="p360-secondary-btn p360-player-prev" ${page<=1?"disabled":""}>← ${escapeHtml(this.t("training.history.previous","Anterior"))}</button>
+            <span>${escapeHtml(this.t("training.history.page","Página {page} de {pages}",{page:pages?page:0,pages}))} · ${total} · ${escapeHtml(this.t("training.history.maxTen","máximo 10"))}</span>
+            <button type="button" class="p360-secondary-btn p360-player-next" ${!pages||page>=pages?"disabled":""}>${escapeHtml(this.t("training.history.next","Siguiente"))} →</button>
+          </div>
+        </section>`:""}
       </div>
     `;
   }
@@ -636,7 +644,7 @@ export class TrainingView {
     const requestSeq = ++this.trainingPlayerRequestSeq;
 
     let directory = null;
-    try {
+    if(this.trainingGuestDirectoryOpen)try {
       directory = await this.playerDirectoryService.search({
         teamSeasonId: this.teamSeasonId,
         query: this.trainingPlayerQuery,
@@ -644,14 +652,13 @@ export class TrainingView {
         pageSize: TRAINING_PLAYER_PAGE_SIZE
       });
     } catch (error) {
-      console.warn("[Training V56] Directorio remoto no disponible; usando memoria autorizada:", error?.message || error);
+      console.warn("[Training V56] Directorio remoto no disponible:",error?.code||"DIRECTORY_UNAVAILABLE");
     }
 
     if (requestSeq !== this.trainingPlayerRequestSeq) return;
 
-    if (!directory || (!directory.rows?.length && !directory.total)) {
-      directory = this._trainingDirectoryFallback(date, this.trainingPlayerQuery, this.trainingPlayerPage);
-    }
+    if (!directory) directory={rows:[],page:1,pages:0,total:0,unavailable:this.trainingGuestDirectoryOpen};
+    if(requestSeq!==this.trainingPlayerRequestSeq||!target.isConnected)return;
 
     if (directory.pages > 0 && this.trainingPlayerPage > directory.pages) {
       this.trainingPlayerPage = directory.pages;
@@ -663,19 +670,26 @@ export class TrainingView {
 
     target.innerHTML = this._renderParticipantChecklist(date, null, directory);
     this._bindParticipantSelectionTools(container);
+  }
+
+  /** History controls are independent of the participant search and bind once per render. */
+  _bindTrainingHistory(container) {
     // V79: client-side searching/pagination never changes the authorized source.
     const history=container.querySelector(".p360-v79-history");
-    if(history){
+    if(history&&!history.dataset.bound){
+      history.dataset.bound="true";
       const filters=history.querySelectorAll(".p360-v79-filter");
       const rows=[...history.querySelectorAll(".p360-v79-history-row")];
       const selected=()=>[...history.querySelectorAll(".p360-v79-select:checked")].filter(input=>!input.closest(".p360-v79-history-row").hidden);
-      const pageSize=20;
+      const canArchive=session=>this._canForTrainingSession(session,Permission.DELETE_TRAINING);
+      const pageSize=TRAINING_HISTORY_PAGE_SIZE;
       const refresh=()=>{
         const f=this.trainingHistoryFilters;
         const matched=rows.filter(row=>{
           const date=row.dataset.date||"";
           return (!f.from||date>=f.from)&&(!f.to||date<=f.to)
             &&(!f.kind||row.dataset.kind===f.kind)
+            &&(!f.focus||row.dataset.focus.split(",").includes(f.focus))
             &&(!f.player||row.dataset.players.split(",").includes(f.player))
             &&(f.status==="ALL"||(f.status==="PENDING"?row.dataset.status==="PLANNED":f.status==="OTHER"?!["PLANNED","COMPLETED"].includes(row.dataset.status):row.dataset.status===f.status));
         });
@@ -691,9 +705,14 @@ export class TrainingView {
         updateSelection();
       };
       const updateSelection=()=>{
-        const count=selected().length,button=history.querySelector(".p360-v79-validate");
-        button.disabled=count===0;
+        const chosen=selected().map(input=>input.closest(".p360-v79-history-row"));
+        const count=chosen.filter(row=>row.dataset.validatable==="true").length;
+        const archiveCount=chosen.filter(row=>row.dataset.archivable==="true").length;
+        const button=history.querySelector(".p360-v79-validate");
+        button.disabled=history.dataset.busy==="true"||count===0;
         button.textContent=this.t("training.history.validate","Validar seleccionados ({count})",{count});
+        const archiveButton=history.querySelector(".p360-v89-archive");
+        if(archiveButton){archiveButton.disabled=history.dataset.busy==="true"||archiveCount===0;archiveButton.textContent=this.t("training.history.archiveSelected","Archivar seleccionados ({count})",{count:archiveCount});}
       };
       filters.forEach(input=>input.addEventListener("change",()=>{
         this.trainingHistoryFilters[input.dataset.filter]=input.value;
@@ -709,6 +728,7 @@ export class TrainingView {
       });
       history.querySelectorAll(".p360-v79-select").forEach(input=>input.addEventListener("change",updateSelection));
       history.querySelector(".p360-v79-validate").addEventListener("click",async event=>{
+        if(history.dataset.busy==="true")return;
         const ids=selected().map(input=>input.closest(".p360-v79-history-row").dataset.sessionId);
         const candidates=ids.map(id=>this.sessions.find(s=>String(s.id)===id)).filter(s=>
           this._canEditTrainingSession(s)&&String(s.status).toUpperCase()==="PLANNED"&&s.session_date<=localIsoDate()
@@ -716,7 +736,8 @@ export class TrainingView {
         if(!candidates.length)return;
         if(!confirm(this.t("training.validation.confirm","¿Validar {count} entrenamientos con asistencia y minutos comprobados?",{count:candidates.length})))return;
         const button=event.currentTarget,status=history.querySelector(".p360-v79-batch-status");
-        button.disabled=true;
+        history.dataset.busy="true";
+        history.querySelectorAll(".p360-v79-validate,.p360-v89-archive").forEach(el=>el.disabled=true);
         const failures=[];let succeeded=0;
         for(const session of candidates){
           try{
@@ -734,6 +755,21 @@ export class TrainingView {
         // These RPC calls are not an atomic batch: preserve partial-success evidence.
         await this.render(this.containerId,this.teamId);
         if(failures.length)alert(this._validationFeedbackCopy());
+      });
+      history.querySelector(".p360-v89-archive")?.addEventListener("click",async event=>{
+        if(history.dataset.busy==="true")return;
+        const ids=selected().map(input=>input.closest(".p360-v79-history-row").dataset.sessionId);
+        const candidates=ids.map(id=>this.sessions.find(s=>String(s.id)===id)).filter(canArchive);
+        if(!candidates.length||!confirm(this.t("training.history.archiveConfirm","¿Archivar {count} entrenamientos? Se conservará su histórico.",{count:candidates.length})))return;
+        history.dataset.busy="true";
+        history.querySelectorAll(".p360-v79-validate,.p360-v89-archive").forEach(el=>el.disabled=true);
+        let passed=0,failed=0;
+        for(const session of candidates){
+          try{if(!await this.service.archiveSession(session.id))throw new Error("TRAINING_ARCHIVE_FAILED");passed++;}
+          catch(error){failed++;console.warn("[Training] Archive failed",error?.code||"TRAINING_ARCHIVE_FAILED");}
+        }
+        await this.render(this.containerId,this.teamId);
+        alert(this.t("training.history.archiveResult","{passed} archivados; {failed} no archivados.",{passed,failed}));
       });
       refresh();
     }
@@ -783,12 +819,10 @@ export class TrainingView {
           <input type="hidden" id="p360-training-clone-source-id" value="" />
 
           <label class="p360-free-note"><span>Nombre del entrenamiento</span><input type="text" id="p360-training-title" maxlength="140" value="Entrenamiento" required /></label>
-          <label class="p360-free-note"><span>Tipo de entrenamiento</span>
+          <label class="p360-free-note"><span>${escapeHtml(this.t("training.history.modality","Modalidad"))}</span>
             <select id="p360-training-kind" required>
-              <option value="TEAM">Entrenamiento de equipo</option>
-              <option value="TECHNIFICATION">Tecnificación</option>
-              <option value="PERSONAL">Entrenamiento personal</option>
-              <option value="COGNITIVE">Entrenamiento cognitivo</option>
+              <option value="TEAM">${escapeHtml(this.t("training.history.formal","Entrenamiento"))}</option>
+              <option value="TECHNIFICATION">${escapeHtml(this.t("training.history.tech","Tecnificación"))}</option>
             </select>
           </label>
           <div class="p360-quick-grid">
@@ -834,14 +868,14 @@ export class TrainingView {
 
           <label class="p360-free-note">
             <span>Algo más que quieras dejar escrito <small>(opcional)</small></span>
-            <textarea id="p360-training-notes" rows="2" maxlength="1000" placeholder="Ej. Mucho trabajo de salida de presión y finalizaciones con contacto."></textarea>
+            <textarea id="p360-training-notes" rows="2" maxlength="1000" placeholder="${escapeHtml(this.t("training.history.guestNote","Observaciones o asistencia de un jugador aún no registrado. Podrás añadirlo al editar la sesión."))}"></textarea>
           </label>
 
           <section class="p360-subsection p360-quick-players">
             <div class="p360-subsection-head">
               <div>
                 <strong>Jugadores del entrenamiento</strong>
-                <small>La plantilla de la temporada queda preseleccionada. Puedes desmarcar, buscar y añadir cualquier otro jugador disponible.</small>
+                <small>${escapeHtml(this.t("training.history.rosterHint","Selecciona la plantilla habitual y añade otros jugadores registrados si hace falta."))}</small>
               </div>
             </div>
             <div id="p360-training-player-options">
@@ -1229,8 +1263,8 @@ export class TrainingView {
    */
   _renderSessionCard(session, directory) {
     const participants=session.participants || [];
-    const kind=session.metadata?.session_kind || 'TEAM';
-    const labels={TEAM:this.t("training.history.team","Equipo"),TECHNIFICATION:this.t("training.history.tech","Tecnificación"),PERSONAL:this.t("training.history.personal","Personal"),COGNITIVE:this.t("training.history.cognitive","Cognitivo")};
+    const kind=confirmedTrainingModality(session)||'';
+    const labels={TEAM:this.t("training.history.formal","Entrenamiento"),TECHNIFICATION:this.t("training.history.tech","Tecnificación"),PERSONAL:this.t("training.history.personal","Personal"),COGNITIVE:this.t("training.history.cognitive","Cognitivo")};
     const statusLabel={PLANNED:this.t("training.detail.pending","Pendiente de validación"),COMPLETED:this.t("training.detail.valid","Validado"),CANCELLED:this.t("training.detail.cancel","Cancelado"),ARCHIVED:this.t("training.detail.archived","Archivado")};
     const state=String(session.status||'PLANNED').toUpperCase();
     const validationIssues=state==='PLANNED'?this._validationIssues(session):[];
@@ -1279,10 +1313,11 @@ export class TrainingView {
           <div><small>${escapeHtml(this.t("training.detail.schedule","Horario"))}</small><strong>${escapeHtml(String(session.start_time||'—').slice(0,5))} – ${escapeHtml(String(session.end_time||'—').slice(0,5))}</strong></div>
           <div><small>${escapeHtml(this.t("training.detail.intensity","Intensidad"))}</small><strong>${escapeHtml(session.intensity??this.t('training.detail.unrated','Sin valorar'))}</strong></div>
         </div>
-        <label class="p360-v66-kind">${escapeHtml(this.t("training.detail.type","Tipo de entrenamiento"))}
+        <label class="p360-v66-kind">${escapeHtml(this.t("training.history.modality","Modalidad"))}
           <select class="p360-kind-select" data-session-id="${escapeHtml(session.id)}"
             ${canEdit?'':'disabled'}>
-            ${Object.entries(labels).map(([code,label])=>`<option value="${code}" ${kind===code?'selected':''}>${label}</option>`).join('')}
+            <option value="" disabled ${!kind?'selected':''}>— ${escapeHtml(this.t("training.history.modalityPending","Pendiente de indicar"))}</option>
+            ${TRAINING_MODALITIES.map(code=>`<option value="${code}" ${kind===code?'selected':''}>${escapeHtml(code==="TEAM"?this.t("training.history.formal","Entrenamiento"):labels[code])}</option>`).join('')}
           </select>
         </label>
         ${session.metadata?.session_kind_review==='PENDING'?`<p class="p360-v66-warning">${escapeHtml(this.t("training.detail.provisional","Clasificación provisional del histórico. Puedes revisarla y corregirla."))}</p>`:''}
@@ -1399,6 +1434,24 @@ export class TrainingView {
     </section>`;
   }
 
+  /** Read-only longitudinal volume over the loaded, RLS-authorized history. */
+  _renderTrainingVolume() {
+    const volume=summarizeTrainingParticipation(this.sessions,{today:localIsoDate()});
+    const label=(key,fallback)=>escapeHtml(this.t("training.history."+key,fallback));
+    const hours=minutes=>escapeHtml(displayNumber(minutes/60,1));
+    const latestMonths=volume.months.slice(-12);
+    const max=Math.max(1,...latestMonths.map(row=>row.minutes));
+    return `<section class="p360-training-overview p360-v89-volume">
+      <h2>${label("volumeTitle","Horas de participación por fecha")}</h2>
+      <p>${label("volumeScope","Suma de horas de jugadores con asistencia confirmada en el histórico visible (hasta 500 sesiones). No equivale a horas de trabajo del entrenador.")}</p>
+      <strong>${hours(volume.totalMinutes)} h</strong>
+      ${latestMonths.map(row=>`<div class="p360-overview-week"><span class="p360-overview-week-label">${escapeHtml(row.period)}</span><div class="p360-overview-week-track"><span class="p360-overview-week-validated" style="width:${100*row.minutes/max}%"></span></div><strong>${hours(row.minutes)} h</strong></div>`).join("")}
+      <details><summary>${label("volumeYears","Acumulado anual")}</summary>${volume.years.map(row=>`<p>${escapeHtml(row.period)} · ${hours(row.minutes)} h</p>`).join("")}</details>
+      <details><summary>${label("volumeDays","Detalle diario")}</summary>${volume.days.slice().reverse().map(row=>`<p>${escapeHtml(row.period)} · ${hours(row.minutes)} h</p>`).join("")}</details>
+      ${volume.conflictingParticipations? `<p role="status">${label("volumeExcluded","Se han excluido participaciones con tiempos incoherentes.")}</p>`:""}
+    </section>`;
+  }
+
   _renderTrainingPanel() {
     const overview = buildTrainingOverviewV83(this.sessions, localIsoDate(), session => this._canEditTrainingSession(session));
     const directory = this._playerDirectory();
@@ -1406,6 +1459,7 @@ export class TrainingView {
     return `
       <section id="p360-panel-training" class="p360-tab-panel">
         ${this._renderTrainingOverview(overview)}
+        ${this._renderTrainingVolume()}
 
         ${this._renderTrainingForm()}
 
@@ -1439,7 +1493,11 @@ export class TrainingView {
                      <label>${escapeHtml(this.t("training.history.from","Desde"))} <input type="date" class="p360-v79-filter" data-filter="from" value="${escapeHtml(this.trainingHistoryFilters.from)}"></label>
                      <label>${escapeHtml(this.t("training.history.to","Hasta"))} <input type="date" class="p360-v79-filter" data-filter="to" value="${escapeHtml(this.trainingHistoryFilters.to)}"></label>
                      <label>${escapeHtml(this.t("training.history.kind","Tipo"))} <select class="p360-v79-filter" data-filter="kind">
-                       ${Object.entries({ALL:this.t("training.ui.kinds.all","Todos"),TEAM:this.t("training.history.team","Equipo"),TECHNIFICATION:this.t("training.history.tech","Tecnificación"),PERSONAL:this.t("training.history.personal","Personal"),COGNITIVE:this.t("training.history.cognitive","Cognitivo"),UNCLASSIFIED:this.t("training.ui.kinds.unclassified","Sin clasificar")}).map(([value,label])=>`<option value="${value==='ALL'?'':value}" ${this.trainingHistoryFilters.kind===(value==='ALL'?'':value)?'selected':''}>${label}</option>`).join("")}
+                       ${Object.entries({ALL:this.t("training.ui.kinds.all","Todos"),TEAM:this.t("training.history.formal","Entrenamiento"),TECHNIFICATION:this.t("training.history.tech","Tecnificación"),UNCLASSIFIED:this.t("training.history.modalityPending","Pendiente de indicar")}).map(([value,label])=>`<option value="${value==='ALL'?'':value}" ${this.trainingHistoryFilters.kind===(value==='ALL'?'':value)?'selected':''}>${label}</option>`).join("")}
+                     </select></label>
+                     <label>${escapeHtml(this.t("training.history.focus","Contenido"))} <select class="p360-v79-filter" data-filter="focus">
+                       <option value="">${escapeHtml(this.t("training.history.all","Todos"))}</option>
+                       ${TRAINING_FOCUS_OPTIONS.map(({code})=>`<option value="${escapeHtml(code)}" ${this.trainingHistoryFilters.focus===code?'selected':''}>${escapeHtml(this._trainingFocusLabel(code))}</option>`).join("")}
                      </select></label>
                      <label>${escapeHtml(this.t("training.history.player","Jugador"))} <select class="p360-v79-filter" data-filter="player">
                        <option value="">${escapeHtml(this.t("training.history.allPlayers","Todos los jugadores"))}</option>
@@ -1454,22 +1512,24 @@ export class TrainingView {
                    </div>
                    <p class="p360-v79-result-count" role="status"></p>
                    <div class="p360-v79-batch">
-                     <label><input type="checkbox" class="p360-v79-select-page"> ${escapeHtml(this.t("training.history.selectPage","Seleccionar entrenamientos pendientes de esta página"))}</label>
+                     <label><input type="checkbox" class="p360-v79-select-page"> ${escapeHtml(this.t("training.history.selectActionsPage","Seleccionar entrenamientos editables de esta página"))}</label>
                      <button type="button" class="p360-secondary-btn p360-v79-validate" disabled>${escapeHtml(this.t("training.history.validate","Validar seleccionados (0)",{count:0}))}</button>
+                     ${this.sessions.some(session=>this._canForTrainingSession(session,Permission.DELETE_TRAINING))?`<button type="button" class="p360-secondary-btn p360-v89-archive" disabled>${escapeHtml(this.t("training.history.archiveSelected","Archivar seleccionados ({count})",{count:0}))}</button>`:""}
                      <span class="p360-v79-batch-status" role="status">${escapeHtml(this._validationFeedbackCopy())}</span>
                    </div>
                    <div class="p360-training-table" role="list">
                      ${[...this.sessions].sort((a,b)=>String(b.session_date||"").localeCompare(String(a.session_date||""))).map(session=>{
-                       const kind=String(session.metadata?.session_kind||"").toUpperCase();
+                       const kind=confirmedTrainingModality(session)||"";
                        const state=String(session.status||"PLANNED").toUpperCase();
                        const pending=state==="PLANNED" && this._canEditTrainingSession(session) && session.session_date<=localIsoDate();
                        const validationIssues=pending?this._validationIssues(session):[];
                        const selectable=pending&&validationIssues.length===0;
-                       return `<div class="p360-v79-history-row" data-session-id="${escapeHtml(session.id)}" data-date="${escapeHtml(session.session_date||"")}" data-kind="${escapeHtml(kind||"UNCLASSIFIED")}" data-status="${escapeHtml(state)}" data-players="${escapeHtml((session.participants||[]).map(p=>p.player_id).join(","))}">
-                         <input type="checkbox" class="p360-v79-select" aria-label="${escapeHtml(this.t("training.history.selectionLabel","Seleccionar entrenamiento del {date}",{date:session.session_date||""}))}" ${selectable?'':'disabled'} />
+                       const archivable=this._canForTrainingSession(session,Permission.DELETE_TRAINING);
+                       return `<div class="p360-v79-history-row" data-session-id="${escapeHtml(session.id)}" data-date="${escapeHtml(session.session_date||"")}" data-kind="${escapeHtml(kind||"UNCLASSIFIED")}" data-focus="${escapeHtml(this._trainingFocusCodes(session).join(","))}" data-validatable="${selectable}" data-archivable="${archivable}" data-status="${escapeHtml(state)}" data-players="${escapeHtml((session.participants||[]).map(p=>p.player_id).join(","))}">
+                         <input type="checkbox" class="p360-v79-select" aria-label="${escapeHtml(this.t("training.history.selectionLabel","Seleccionar entrenamiento del {date}",{date:session.session_date||""}))}" ${selectable||archivable?'':'disabled'} />
                          <button type="button" role="listitem" class="p360-training-list-item" data-session-id="${escapeHtml(session.id)}">
                            <span><strong>${escapeHtml(session.title||this.t("training.history.training","Entrenamiento"))}</strong>
-                             <small>${escapeHtml(session.session_date||"—")} · ${escapeHtml(({TEAM:this.t("training.history.team","Equipo"),TECHNIFICATION:this.t("training.history.tech","Tecnificación"),PERSONAL:this.t("training.history.personal","Personal"),COGNITIVE:this.t("training.history.cognitive","Cognitivo")})[kind]||this.t("training.ui.kinds.unclassified","Sin clasificar"))} · ${state==="COMPLETED"?escapeHtml(this.t("training.history.validated","Validado")):state==="PLANNED"?escapeHtml(this.t("training.history.pending","Pendiente")):escapeHtml(state)}</small>
+                             <small>${escapeHtml(session.session_date||"—")} · ${escapeHtml(({TEAM:this.t("training.history.formal","Entrenamiento"),TECHNIFICATION:this.t("training.history.tech","Tecnificación"),PERSONAL:this.t("training.history.personal","Personal"),COGNITIVE:this.t("training.history.cognitive","Cognitivo")})[kind]||this.t("training.ui.kinds.unclassified","Sin clasificar"))} · ${state==="COMPLETED"?escapeHtml(this.t("training.history.validated","Validado")):state==="PLANNED"?escapeHtml(this.t("training.history.pending","Pendiente")):escapeHtml(state)}</small>
                              ${pending?`<small class="p360-v83-check" data-ready="${selectable}">${escapeHtml(selectable?this.t("training.validation.ready","Preparado para validar"):this._validationIssueCopy(validationIssues))}</small>`:""}
                            </span>
                            <span>${escapeHtml(String(this._sessionDuration(session)??"—"))} ${escapeHtml(this.t("training.history.minutes","min"))} · ${(session.participants||[]).length} ${escapeHtml(this.t("training.history.participants","jugadores"))} →</span>
@@ -2220,6 +2280,10 @@ export class TrainingView {
   _bindParticipantSelectionTools(container) {
     const directory = container.querySelector("#p360-training-player-options");
     if (!directory) return;
+    directory.querySelector("#p360-toggle-guest-directory")?.addEventListener("click",()=>{
+      this.trainingGuestDirectoryOpen=!this.trainingGuestDirectoryOpen;
+      this._refreshTrainingPlayerOptions(container,date,{query:"",page:1});
+    });
     const date = directory.querySelector(".p360-player-directory")?.dataset.date
       || container.querySelector("#p360-training-date")?.value
       || this._defaultDate();
@@ -2241,7 +2305,7 @@ export class TrainingView {
     });
 
     directory.querySelector("#p360-select-all-players")?.addEventListener("click", () => {
-      this._resetTrainingPlayerSelection(date);
+      for(const player of this._eligiblePlayers(date))this.trainingPlayerSelection.add(String(player.id));
       this._refreshTrainingPlayerOptions(container, date, {
         query: this.trainingPlayerQuery,
         page: this.trainingPlayerPage
@@ -2279,6 +2343,7 @@ export class TrainingView {
       const count = directory.querySelector(".p360-selected-count");
       if (count) count.textContent = "0 seleccionados";
       this.trainingMinutesOverrides.clear();
+      this._refreshTrainingPlayerOptions(container,date);
     });
 
     const search = directory.querySelector("#p360-player-search");
@@ -2290,6 +2355,16 @@ export class TrainingView {
       }, 220);
     });
 
+    // Independent page counters: navigating the roster never changes the guest page
+    // or the selected ID set. The full roster is already available in memory.
+    directory.querySelector(".p360-roster-prev")?.addEventListener("click",()=>{
+      this.trainingRosterPage=Math.max(1,this.trainingRosterPage-1);
+      this._refreshTrainingPlayerOptions(container,date);
+    });
+    directory.querySelector(".p360-roster-next")?.addEventListener("click",()=>{
+      this.trainingRosterPage++;
+      this._refreshTrainingPlayerOptions(container,date);
+    });
     directory.querySelector(".p360-player-prev")?.addEventListener("click", () => {
       this._refreshTrainingPlayerOptions(container, date, {
         query: this.trainingPlayerQuery,
@@ -2349,7 +2424,7 @@ export class TrainingView {
           if (error) throw error;
           await this.render(this.containerId, this.teamId);
         } catch (error) {
-          select.value = session.metadata?.session_kind || "TEAM";
+          select.value = confirmedTrainingModality(session)||"";
           select.disabled = false;
           this.lastError = error;
           window.alert("No se pudo corregir el tipo de entrenamiento: " + (error?.message || error));
@@ -2502,7 +2577,7 @@ export class TrainingView {
       }
       if (cloneSourceId) cloneSourceId.value = session.id || "";
       const kind = trainingForm.querySelector("#p360-training-kind");
-      if (kind) kind.value = session.metadata?.session_kind || "TEAM";
+      if (kind) kind.value = confirmedTrainingModality(session)||"";
 
       const blocks = container.querySelector("#p360-blocks-container");
       if (blocks) {
@@ -2515,6 +2590,7 @@ export class TrainingView {
 
       const cloneDate = trainingDate?.value || this._defaultDate();
       const selected = [...new Set((session.participants || []).map(participant => String(participant.player_id)).filter(Boolean))];
+      for(const id of selected){const identity=this.trainingPlayerIdentities?.get(id)||this._playerDirectory().get(id);if(identity)this.trainingSelectedIdentities.set(id,identity);}
       this.trainingMinutesOverrides = new Map((session.participants || []).filter(p => p.duration_override_minutes != null || p.participated_minutes != null).map(p => [String(p.player_id),Number(p.duration_override_minutes ?? p.participated_minutes)]));
       await this._refreshTrainingPlayerOptions(container, cloneDate, {
         selectedIds: selected,
@@ -3076,7 +3152,9 @@ export class TrainingView {
         return;
       }
 
-      const alreadyOccurred = String(date) <= localIsoDate();
+      const alreadyOccurred = String(date) < localIsoDate() || (String(date) === localIsoDate() && endTime <= new Date().toTimeString().slice(0,5));
+      const sessionKind=form.querySelector("#p360-training-kind")?.value;
+      if(!TRAINING_MODALITIES.includes(sessionKind)){alert(this.t("training.history.modalityPending","Selecciona la modalidad."));return;}
       let participants;
       try { participants = selectedPlayers.map(playerId => {
         const override = this.trainingMinutesOverrides.get(String(playerId));
@@ -3112,7 +3190,8 @@ export class TrainingView {
           focusCodes,
           cloneSourceId: cloneSourceIdValue,
           entryMode,
-          sessionKind: form.querySelector("#p360-training-kind")?.value || "TEAM"
+          sessionKind,
+          completeOnSave: alreadyOccurred
         });
         this._resetTrainingPlayerSelection(date);
         await this.render(this.containerId, this.teamId);
@@ -3281,6 +3360,7 @@ export class TrainingView {
 
     this._applyTab(container);
     await this._bindEvents(container);
+    this._bindTrainingHistory(container);
     await this._refreshTrainingPlayerOptions(container, this._defaultDate(), {
       query: this.trainingPlayerQuery,
       page: this.trainingPlayerPage

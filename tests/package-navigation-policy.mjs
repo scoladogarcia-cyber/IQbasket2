@@ -28,6 +28,11 @@ for(const [lang,label] of Object.entries({es:"Datos del equipo",ca:"Dades de lâ€
 }
 const admin=buildPackageNavigation(legacy,resolvePackageNavigation({role:"ADMIN"}));
 const data=admin.find(g=>g.titleKey==="packages.common");
-assert.ok(data.items.some(i=>i.key==="team"));
+for(const key of ["team","players","games"])assert.ok(data.items.some(i=>i.key===key),key);
+assert.ok(!data.items.some(i=>i.key==="training"));
+assert.deepEqual(admin.find(g=>g.titleKey==="player360.training.nav").items.map(i=>i.key),["training"]);
+const teamsOnly=buildPackageNavigation(legacy,resolvePackageNavigation({role:"ENTRENADOR",verifiedPackageIds:["TEAMS"]}));
+assert.deepEqual(teamsOnly.find(g=>g.titleKey==="packages.common").items.map(i=>i.key),["team","players","games"]);
+assert.ok(teamsOnly.find(g=>g.titleKey==="player360.training.nav").items.some(i=>i.key==="training"));
 for(const key of ["profile","settings","privacy","dashboard","business"])assert.ok(!data.items.some(i=>i.key===key));
 console.log("PACKAGE_NAVIGATION_POLICY_OK");
