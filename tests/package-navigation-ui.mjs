@@ -14,9 +14,20 @@ try{
     document.getElementById("app").innerHTML=LayoutView.wrap("","dashboard",role);LayoutView.bindMobileDrawerEvents();
     if(innerWidth<768)document.querySelector("#btn-mobile-more-toggle").click();
     const host=document.querySelector(innerWidth<768?"#mobile-more-drawer":"#app-sidebar");
-    return {ids:[...host.querySelectorAll("[data-package-id]")].map(e=>e.dataset.packageId),reports:host.querySelectorAll('a[href="#/reports"]').length,teamData:/datos del equipo/i.test(host.textContent),general:["team","players","games"].map(key=>({key,total:host.querySelectorAll(`[data-route-key="${key}"]`).length,group:host.querySelector(`[data-route-key="${key}"]`)?.closest("[data-nav-group]")?.dataset.navGroup})),logout:!!host.querySelector('[data-session-action="logout"]'),overflow:document.documentElement.scrollWidth>innerWidth+1};
+    return {submenus:Object.fromEntries([...host.querySelectorAll("[data-package-id]")].map(e=>[e.dataset.packageId,[...e.querySelectorAll("a[data-route-key]")].map(a=>a.dataset.routeKey)])),ids:[...host.querySelectorAll("[data-package-id]")].map(e=>e.dataset.packageId),reports:host.querySelectorAll('a[href="#/reports"]').length,teamData:/datos del equipo/i.test(host.textContent),general:["team","players","games"].map(key=>({key,total:host.querySelectorAll(`[data-route-key="${key}"]`).length,group:host.querySelector(`[data-route-key="${key}"]`)?.closest("[data-nav-group]")?.dataset.navGroup})),logout:!!host.querySelector('[data-session-action="logout"]'),overflow:document.documentElement.scrollWidth>innerWidth+1};
    },role);
-   assert.equal(state.ids.length,["ADMIN","SUPERADMIN"].includes(role)?4:0);assert.equal(state.reports,1);if(["ADMIN","SUPERADMIN"].includes(role))assert.ok(state.teamData);for(const item of state.general){assert.equal(item.total,1,item.key);assert.equal(item.group,"navigation.groups.general",item.key);}assert.ok(state.logout);assert.equal(state.overflow,false);
+   assert.equal(state.ids.length,["ADMIN","SUPERADMIN"].includes(role)?4:0);assert.equal(state.reports,1);if(["ADMIN","SUPERADMIN"].includes(role)){
+    assert.ok(state.teamData);
+    const expected={TEAMS:["lineups","advanced","heatmap"],COACHES:["comparator","ask"],PLAYERS:["passport","nutrition"],FAMILIES:["family","family-advisor"]};
+    for(const [id,keys] of Object.entries(expected)){
+      for(const key of keys)assert.ok(state.submenus[id].includes(key),id+" "+key);
+      const group=page.locator((width<768?"#mobile-more-drawer":"#app-sidebar")+' [data-package-id="'+id+'"]');
+      const first=group.locator('a[data-route-key="'+keys[0]+'"]');
+      assert.equal(await first.isVisible(),true);
+      await group.locator("summary").click();assert.equal(await first.isVisible(),false);
+      await group.locator("summary").click();assert.equal(await first.isVisible(),true);
+    }
+   }for(const item of state.general){assert.equal(item.total,1,item.key);assert.equal(item.group,"navigation.groups.general",item.key);}assert.ok(state.logout);assert.equal(state.overflow,false);
   }
   await page.close();
  }

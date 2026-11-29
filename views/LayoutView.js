@@ -316,7 +316,7 @@ export class LayoutView {
     const packageAccess = resolvePackageNavigation({role:userRole});
     const effectiveNavGroups = buildPackageNavigation(navGroups, packageAccess);
     const desktopNavMarkup = effectiveNavGroups.map(group => `
-      ${group.packageId ? `<details class="nav-group package-nav-group" data-nav-group="${group.titleKey}" data-package-id="${group.packageId}" open><summary class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle)}</summary>` : `<div class="nav-group" data-nav-group="${group.titleKey}"><span class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle).toUpperCase()}</span>`}
+      ${group.packageId ? `<details class="nav-group package-nav-group" data-nav-group="${group.titleKey}" data-package-id="${group.packageId}" open><summary class="nav-group-title package-nav-summary"><span>${LayoutView.t(group.titleKey,group.defaultTitle)}</span><svg class="package-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>` : `<div class="nav-group" data-nav-group="${group.titleKey}"><span class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle).toUpperCase()}</span>`}
         ${group.items.map(item => {
           const isActive = currentActiveKey === item.key;
           const label = LayoutView.t(item.labelKey, item.fallback);
@@ -333,7 +333,7 @@ export class LayoutView {
       ${group.packageId ? "</details>" : "</div>"}
     `).join("");
 
-    const packageDrawerMarkup = effectiveNavGroups.map(group=>`<details class="package-drawer-group" data-nav-group="${group.titleKey}" ${group.packageId ? `data-package-id="${group.packageId}"` : ""} open><summary>${LayoutView.t(group.titleKey,group.defaultTitle)}</summary><div class="package-drawer-links">${group.items.map(item=>`<a class="drawer-item ${item.disabled ? "disabled-link" : ""}" data-route-key="${item.key}" href="${item.disabled ? "javascript:void(0);" : "#/"+item.route}"><svg class="drawer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">${item.svg}</svg><span>${LayoutView.t(item.labelKey,item.fallback)}${item.disabled ? " 🔒" : ""}</span></a>`).join("")}</div></details>`).join("");
+    const packageDrawerMarkup = effectiveNavGroups.map(group=>`<details class="package-drawer-group" data-nav-group="${group.titleKey}" ${group.packageId ? `data-package-id="${group.packageId}"` : ""} open><summary class="package-nav-summary"><span>${LayoutView.t(group.titleKey,group.defaultTitle)}</span><svg class="package-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary><div class="package-drawer-links">${group.items.map(item=>`<a class="drawer-item ${item.disabled ? "disabled-link" : ""}" data-route-key="${item.key}" href="${item.disabled ? "javascript:void(0);" : "#/"+item.route}"><svg class="drawer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">${item.svg}</svg><span>${LayoutView.t(item.labelKey,item.fallback)}${item.disabled ? " 🔒" : ""}</span></a>`).join("")}</div></details>`).join("");
 
     const teamOptionsMarkup = teamsToRender.length > 0 ? teamsToRender.map(t => `
       <option value="${t.id}" ${String(t.id) === String(currentActiveTeamId) ? 'selected' : ''}>
@@ -651,7 +651,14 @@ export class LayoutView {
           gap: 3px;
         }
 
-        .package-nav-group summary{cursor:pointer;min-height:36px;padding-top:8px;list-style-position:inside}
+        .package-nav-group summary{cursor:pointer;min-height:44px;padding-top:8px}
+        .package-nav-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none}
+        .package-nav-summary::-webkit-details-marker{display:none}
+        .package-nav-summary .package-chevron{flex:none;transition:transform .15s}
+        details[open]>.package-nav-summary .package-chevron{transform:rotate(90deg)}
+        .package-nav-summary:focus-visible{outline:2px solid currentColor;outline-offset:-2px;border-radius:4px}
+        .package-nav-group>.nav-link{padding-left:18px}
+        .package-drawer-group>.package-nav-summary{min-height:44px}
         .package-drawer-group{grid-column:1/-1;min-width:0;border:1px solid #dbe3ee;border-radius:10px;padding:8px}
         .package-drawer-group summary{font-weight:800;cursor:pointer;min-height:36px;padding:8px;color:#1e3a8a}
         .package-drawer-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

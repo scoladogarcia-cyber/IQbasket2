@@ -10,3 +10,6 @@ General and account actions stay outside Team data. Contrast uses shared semanti
 
 ## General navigation correction
 Team, Players and Games are always in General, once per menu, including legacy users and future licensed users. Shared sports analytics remain under Team data. Desktop and the mobile drawer use the same grouped navigation model; the existing bottom bar stays as quick shortcuts. Existing route and server permissions are unchanged.
+
+## Functional package submenus
+General retains team, players and games; Training remains transversal, and Reports remains shared when applicable. Preferred route owners keep package submenus useful: Teams (lineups, advanced, heatmap), Coaches (comparator, assistant), Players (passport, nutrition, player360 where an actual player route is available), Families (family workspace/advisor). If the preferred owner is not licensed, the first selected eligible package owns the link. No duplicate menu keys, no permissions/data changes. Package summaries use explicit expandable chevrons; the existing landing page is labeled Dashboard (not a new KPI implementation).

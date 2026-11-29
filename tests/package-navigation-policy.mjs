@@ -12,6 +12,12 @@ for(const role of ["ADMIN","SUPERADMIN"]){
  assert.equal(new Set(all).size,all.length);
  for(const key of keys)assert.ok(all.includes(key),key);
  assert.ok(groups.find(g=>g.titleKey==="packages.common").items.some(i=>i.key==="reports"));
+ const expected={TEAMS:["lineups","advanced","heatmap"],COACHES:["comparator","ask"],PLAYERS:["passport","nutrition"],FAMILIES:["family","family-advisor"]};
+ for(const [id,keys] of Object.entries(expected)){
+  const group=groups.find(g=>g.packageId===id);
+  for(const key of keys)assert.ok(group.items.some(i=>i.key===key),id+" "+key);
+  assert.equal(group.items[0].labelKey,"packages.dashboard");
+ }
 }
 const legacyResult=buildPackageNavigation(legacy,resolvePackageNavigation({role:"ENTRENADOR"}));
 assert.deepEqual(legacyResult[0].items.map(i=>i.key),["dashboard","team","players","games","approvals","business"]);
@@ -24,6 +30,10 @@ const combined=buildPackageNavigation(legacy,selected);
 assert.deepEqual(combined.filter(g=>g.packageId).map(g=>g.packageId),["COACHES","PLAYERS"]);
 assert.equal(combined.flatMap(g=>g.items).filter(i=>i.key==="reports").length,1);
 assert.ok(combined.find(g=>g.titleKey==="packages.common").items.some(i=>i.key==="reports"));
+assert.ok(combined.find(g=>g.packageId==="COACHES").items.some(i=>i.key==="advanced"));
+assert.ok(combined.find(g=>g.packageId==="PLAYERS").items.some(i=>i.key==="passport"));
+const familiesOnly=buildPackageNavigation(legacy,resolvePackageNavigation({role:"FAMILIA_TUTOR",verifiedPackageIds:["FAMILIES"]}));
+assert.ok(familiesOnly.find(g=>g.packageId==="FAMILIES").items.some(i=>i.key==="passport"));
 assert.equal(buildPackageNavigation(legacy,resolvePackageNavigation({role:"ENTRENADOR",verifiedPackageIds:[]})).filter(g=>g.packageId).length,0);
 for(const lang of ["es","ca","en","fr"]){await TranslationStore.setLanguage(lang);for(const p of PACKAGE_NAVIGATION){assert.equal(ROUTE_PERMISSIONS[p.home],Permission.VIEW_DASHBOARD);assert.notEqual(TranslationStore.t(p.titleKey),p.titleKey);}}
 for(const [lang,label] of Object.entries({es:"Datos del equipo",ca:"Dades de l’equip",en:"Team data",fr:"Données de l’équipe"})){
