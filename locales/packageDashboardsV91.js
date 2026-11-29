@@ -39,7 +39,7 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "quick": "Accesos rápidos",
     "scopeNote": "Equipo y temporada: usa los selectores generales de IQBasquet.",
     "recentNote": "El periodo filtra los últimos registros disponibles, no el total de la trayectoria.",
-    "familyNote": "Solo deportistas vinculados y datos autorizados. Los totales corresponden a toda la trayectoria.",
+    "familyNote": "Solo deportistas vinculados y datos autorizados por licencia.",
     "choosePlayer": "Selecciona un jugador",
     "retry": "Reintentar",
     "invalidPeriod": "El periodo no es válido.",
@@ -68,7 +68,14 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "lineups": "Quintetos registrados",
     "differential": "Diferencial",
     "lineupNote": "Ordenados por minutos registrados, no por calidad.",
-    "shotNote": "Solo tiros de campo con coordenadas válidas; no representa los intentos sin localización."
+    "shotNote": "Solo tiros de campo con coordenadas válidas; no representa los intentos sin localización.",
+    "periodTotals": "Resumen del periodo",
+    "season": "Equipo y temporada",
+    "familyPeriodNote": "Los totales cubren el periodo elegido; la gráfica muestra hasta los últimos 12 partidos de ese periodo. Los objetivos corresponden al ciclo actual.",
+    "coachScope": "Ámbito del entrenador",
+    "activeTeam": "Equipo y temporada activos",
+    "mySessions": "Sesiones registradas por mí",
+    "mySessionsNote": "Incluye únicamente sesiones que has registrado en los contextos autorizados. No atribuye automáticamente quién las impartió."
   },
   "ca": {
     "teams": "Rendiment col·lectiu",
@@ -109,7 +116,7 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "quick": "Accessos ràpids",
     "scopeNote": "Equip i temporada: utilitza els selectors generals d'IQBasquet.",
     "recentNote": "El període filtra els últims registres disponibles, no el total de la trajectòria.",
-    "familyNote": "Només esportistes vinculats i dades autoritzades. Els totals corresponen a tota la trajectòria.",
+    "familyNote": "Només esportistes vinculats i dades autoritzades per llicència.",
     "choosePlayer": "Selecciona un jugador",
     "retry": "Torna-ho a provar",
     "invalidPeriod": "El període no és vàlid.",
@@ -138,7 +145,14 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "lineups": "Quintets registrats",
     "differential": "Diferencial",
     "lineupNote": "Ordenats per minuts registrats, no per qualitat.",
-    "shotNote": "Només tirs de camp amb coordenades vàlides; no representa els intents sense localització."
+    "shotNote": "Només tirs de camp amb coordenades vàlides; no representa els intents sense localització.",
+    "periodTotals": "Resum del període",
+    "season": "Equip i temporada",
+    "familyPeriodNote": "Els totals cobreixen el període triat; el gràfic mostra fins als últims 12 partits del període. Els objectius corresponen al cicle actual.",
+    "coachScope": "Àmbit de l'entrenador",
+    "activeTeam": "Equip i temporada actius",
+    "mySessions": "Sessions registrades per mi",
+    "mySessionsNote": "Inclou només sessions que has registrat als contextos autoritzats. No atribueix automàticament qui les ha impartit."
   },
   "en": {
     "teams": "Team performance",
@@ -179,7 +193,7 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "quick": "Quick links",
     "scopeNote": "Team and season: use the main IQBasquet selectors.",
     "recentNote": "The period filters available recent records, not career totals.",
-    "familyNote": "Only linked athletes and authorized data. Totals cover the entire career.",
+    "familyNote": "Only linked athletes and data authorized by the license.",
     "choosePlayer": "Select a player",
     "retry": "Retry",
     "invalidPeriod": "The period is invalid.",
@@ -208,7 +222,14 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "lineups": "Recorded lineups",
     "differential": "Point differential",
     "lineupNote": "Sorted by recorded minutes, not quality.",
-    "shotNote": "Only field goals with valid coordinates; attempts without location are not shown."
+    "shotNote": "Only field goals with valid coordinates; attempts without location are not shown.",
+    "periodTotals": "Period summary",
+    "season": "Team and season",
+    "familyPeriodNote": "Totals cover the selected period; the chart shows up to the latest 12 games in that period. Goals relate to the current cycle.",
+    "coachScope": "Coach scope",
+    "activeTeam": "Active team and season",
+    "mySessions": "Sessions I recorded",
+    "mySessionsNote": "Only sessions you recorded in authorized contexts. This does not imply you led them."
   },
   "fr": {
     "teams": "Performance collective",
@@ -249,7 +270,7 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "quick": "Accès rapides",
     "scopeNote": "Équipe et saison : utilisez les sélecteurs généraux d’IQBasquet.",
     "recentNote": "La période filtre les dernières données disponibles, pas le total du parcours.",
-    "familyNote": "Uniquement les sportifs liés et les données autorisées. Les totaux couvrent tout le parcours.",
+    "familyNote": "Uniquement les sportifs liés et les données autorisées par la licence.",
     "choosePlayer": "Sélectionnez un joueur",
     "retry": "Réessayer",
     "invalidPeriod": "La période est invalide.",
@@ -278,6 +299,13 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "lineups": "Cinq majeurs enregistrés",
     "differential": "Différentiel",
     "lineupNote": "Triés par minutes enregistrées, pas par qualité.",
-    "shotNote": "Uniquement les tirs de champ aux coordonnées valides ; les tentatives non localisées ne sont pas affichées."
+    "shotNote": "Uniquement les tirs de champ aux coordonnées valides ; les tentatives non localisées ne sont pas affichées.",
+    "periodTotals": "Résumé de la période",
+    "season": "Équipe et saison",
+    "familyPeriodNote": "Les totaux couvrent la période choisie ; le graphique affiche au plus les 12 derniers matchs de cette période. Les objectifs concernent le cycle actuel.",
+    "coachScope": "Périmètre de l'entraîneur",
+    "activeTeam": "Équipe et saison actives",
+    "mySessions": "Séances que j’ai enregistrées",
+    "mySessionsNote": "Uniquement les séances que vous avez enregistrées dans les contextes autorisés. Cela ne signifie pas que vous les avez dirigées."
   }
 });
