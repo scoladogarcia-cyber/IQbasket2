@@ -4,6 +4,9 @@
  */
 export const trainingHistoryV80 = Object.freeze({
   es: {
+    "training.history.modality":"Modalidad",
+    "training.history.formal":"Entrenamiento",
+    "training.history.modalityPending":"Pendiente de indicar",
     "training.history.roster":"Plantilla actual",
     "training.history.inRoster":"En plantilla",
     "training.history.selectRoster":"Seleccionar plantilla",
@@ -63,6 +66,9 @@ export const trainingHistoryV80 = Object.freeze({
     "training.history.none":"No hay entrenamientos visibles en este contexto."
   },
   ca: {
+    "training.history.modality":"Modalitat",
+    "training.history.formal":"Entrenament",
+    "training.history.modalityPending":"Pendent d’indicar",
     "training.history.roster":"Plantilla actual",
     "training.history.inRoster":"A la plantilla",
     "training.history.selectRoster":"Selecciona la plantilla",
@@ -103,6 +109,9 @@ export const trainingHistoryV80 = Object.freeze({
     "training.history.validateResult":"{passed} validats; {failed} pendents amb errors.","training.history.none":"No hi ha entrenaments visibles en aquest context."
   },
   en: {
+    "training.history.modality":"Session category",
+    "training.history.formal":"Training",
+    "training.history.modalityPending":"Not yet specified",
     "training.history.roster":"Current roster",
     "training.history.inRoster":"On roster",
     "training.history.selectRoster":"Select roster",
@@ -143,6 +152,9 @@ export const trainingHistoryV80 = Object.freeze({
     "training.history.validateResult":"{passed} validated; {failed} pending with errors.","training.history.none":"No training sessions available in this context."
   },
   fr: {
+    "training.history.modality":"Modalité",
+    "training.history.formal":"Entraînement",
+    "training.history.modalityPending":"À préciser",
     "training.history.roster":"Effectif actuel",
     "training.history.inRoster":"Dans l’effectif",
     "training.history.selectRoster":"Sélectionner l’effectif",

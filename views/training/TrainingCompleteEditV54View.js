@@ -4,6 +4,7 @@
  * through the V54 transactional RPC; existing records are never recreated.
  */
 import { TrainingView } from '../TrainingView.js';
+import { confirmedTrainingModality } from '../../domain/player360/TrainingModality.js';
 import { DataStore } from '../../services/DataStore.js';
 import { Permission } from '../../security/PermissionService.js';
 import { TrainingCompleteEditV54Service } from '../../services/player360/TrainingCompleteEditV54Service.js';
@@ -318,7 +319,7 @@ export class TrainingCompleteEditV54View extends TrainingView {
           <label>Intensidad general 0–10<input class="v54-intensity" type="number" min="0" max="10" step="0.5" value="${esc(session.intensity ?? '')}" /></label>
         </div>
         <div class="p360-v67-kind-note">
-          <strong>Tipo: ${esc(({TEAM:'Equipo',TECHNIFICATION:'Tecnificación',PERSONAL:'Personal',COGNITIVE:'Cognitivo'})[session.metadata?.session_kind]||'Equipo')}</strong>
+          <strong>${esc(this.t("training.history.modality","Modalidad"))}: ${esc(({TEAM:this.t("training.history.formal","Entrenamiento"),TECHNIFICATION:this.t("training.history.tech","Tecnificación")})[confirmedTrainingModality(session)]||this.t("training.history.modalityPending","Pendiente de indicar"))}</strong>
           <small>El selector de tipo permanece en la ficha; guarda esta edición antes de modificar la clasificación.</small>
         </div>
       </section>

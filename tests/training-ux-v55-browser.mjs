@@ -12,6 +12,7 @@ try {
   await page.waitForFunction(()=>Boolean(window.iqApp),null,{timeout:20000});
   await page.evaluate(async()=>{
     const { DataStore }=await import("/services/DataStore.js");
+    const {TranslationStore}=await import("/services/TranslationStore.js");await TranslationStore.setLanguage("es");
     const { TrainingCompleteEditV54View }=await import("/views/training/TrainingCompleteEditV54View.js");
     const teamId="11111111-1111-4111-8111-111111111111";
     const seasonId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -110,17 +111,19 @@ try {
   await page.locator("#p360-toggle-guest-directory").click();
   await page.locator("#p360-player-search").waitFor();
   assert.equal(await page.locator(".p360-guest-results .p360-player-check").count(),10);
-  assert.match(await page.locator(".p360-player-pagination").textContent(),/máximo 10/);
+  assert.match(await page.locator(".p360-guest-directory .p360-player-pagination").textContent(),/máximo 10/);
   await page.locator("#p360-player-search").fill("Invitado 17");
   await page.waitForTimeout(350);
   assert.equal(await page.locator('.p360-guest-results input[name="p360-training-player"]').count(),1);
-  await page.locator('.p360-guest-results input[name="p360-training-player"]').check();
+  await page.locator('.p360-guest-results input[name="p360-training-player"]').click();
+  await page.locator(".p360-selected-guests input:checked").waitFor();
   assert.match(await page.locator(".p360-selected-count").textContent(),/3 seleccionado/);
   await page.locator("#p360-player-search").fill("");
   await page.waitForTimeout(350);
   assert.equal(await page.locator(".p360-guest-results .p360-player-check").count(),10);
   assert.equal(await page.locator(".p360-selected-guests input:checked").count(),1);
   assert.match(await page.locator(".p360-selected-count").textContent(),/3 seleccionado/);
+  await page.locator("#p360-training-kind").selectOption("TECHNIFICATION");
   await page.locator("#p360-training-notes").fill("Salida de presión. Asistió también un jugador sin registrar.");
   await page.locator('input[name="p360-training-focus"][value="SHOOT_FINISH"]').evaluate(el=>{el.checked=true;el.dispatchEvent(new Event("change",{bubbles:true}));});
   await page.locator('#p360-training-form button[type="submit"]').click();
@@ -132,6 +135,8 @@ try {
   assert.equal(saved.entryMode,"CLONE");
   assert.equal(saved.notes,"Salida de presión. Asistió también un jugador sin registrar.");
   assert.equal(saved.durationMinutes,80);
+  assert.equal(saved.sessionKind,"TECHNIFICATION");
+  assert.equal(saved.completeOnSave,true);
   assert.equal(saved.participants.length,3);
   assert.ok(saved.participants.some(row=>row.player_id==="90000000-0000-4000-8000-000000000017"));
   assert.equal(saved.blocks.length,1);

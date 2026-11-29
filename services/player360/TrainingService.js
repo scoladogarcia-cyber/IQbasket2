@@ -160,7 +160,8 @@ export class TrainingService {
     focusCodes = [],
     cloneSourceId = null,
     entryMode = "QUICK",
-    sessionKind = "TEAM"
+    sessionKind = "TEAM",
+    completeOnSave = undefined
   } = {}) {
     this._assertReady();
     assertRequired(teamSeasonId, "teamSeasonId");
@@ -190,7 +191,7 @@ export class TrainingService {
     }
 
     const { data, error } = await this.supabase.rpc(
-      "iq_v65_create_training_session",
+      completeOnSave===undefined?"iq_v65_create_training_session":"iq_v90_create_training_record",
       {
         p_team_season_id: teamSeasonId,
         p_session_date: sessionDate,
@@ -206,7 +207,8 @@ export class TrainingService {
         p_focus_codes: focusCodes,
         p_clone_source_id: cloneSourceId,
         p_entry_mode: String(entryMode || "QUICK").toUpperCase(),
-        p_kind: String(sessionKind || "TEAM").toUpperCase()
+        p_kind: String(sessionKind || "TEAM").toUpperCase(),
+        ...(completeOnSave===undefined?{}:{p_complete:Boolean(completeOnSave)})
       }
     );
 

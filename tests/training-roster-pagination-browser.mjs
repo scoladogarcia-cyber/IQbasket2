@@ -35,8 +35,10 @@ try{
  assert.equal(await roster.count(),3);
  assert.equal(await page.locator(".p360-roster-next").isDisabled(),true);
  await page.locator("#p360-toggle-guest-directory").click();
- await page.locator(".p360-guest-results input").first().check();
+ await page.locator(".p360-guest-results input[value=g1]").click();
+ await page.locator(".p360-selected-guests input[value=g1]:checked").waitFor();
  await page.locator(".p360-player-next").click();
+ await page.waitForFunction(()=>document.querySelectorAll(".p360-guest-results input").length===2);
  assert.equal(await page.locator(".p360-guest-results input").count(),2);
  await page.locator(".p360-roster-prev").click();
  await page.waitForFunction(()=>document.querySelector(".p360-roster-grid input")?.value==="p11");
