@@ -37,7 +37,13 @@ export class UnifiedTrainingV93View extends TrainingView{
    try{for(const p of await this.playerDirectoryService.resolve({teamSeasonId:season,playerIds:[...ids]}))this.identities.set(pid(p),p);}catch{}
   }
  }
- _renderTrainingPanel(){return `<section id="p360-panel-training" class="p360-tab-panel">${styles}<div class="v93-training" data-v93-root></div></section>`;}
+ _renderTrainingPanel(){
+ const legacy=super._renderTrainingPanel();
+ const start=legacy.indexOf('<div class="p360-report-actions">');
+ const end=start>=0?legacy.indexOf('</div>',start):-1;
+ const exchange=start>=0&&end>=0?legacy.slice(start,end+6):"";
+ return `<section id="p360-panel-training" class="p360-tab-panel">${styles}<div class="v93-training" data-v93-root></div>${exchange}</section>`;
+ }
  async render(containerId,teamId){this.draft=null;await super.render(containerId,teamId);const root=document.getElementById(containerId||this.containerId)?.querySelector("[data-v93-root]");if(root){this.root=root;this.paint();}}
  _draftFor(s){return unifiedDraft(s,this.feedback.get(s.team_season_id)||[]);}
  start(s=null,clone=false){
