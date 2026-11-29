@@ -136,6 +136,8 @@ export class TrainingView {
     // V56 training player selector state. Selection is independent from the
     // visible page so searching/pagination never drops already selected players.
     this.trainingPlayerSelection = new Set();
+    this.trainingGuestDirectoryOpen = false;
+    this.trainingSelectedIdentities = new Map();
     this.trainingPlayerSelectionKey = "";
     this.trainingPlayerQuery = "";
     this.trainingPlayerPage = 1;
@@ -459,6 +461,7 @@ export class TrainingView {
       ? (selectedIds || []).map(String)
       : this._eligiblePlayers(date).map(player => String(player.id));
     this.trainingPlayerSelection = new Set(ids.filter(Boolean));
+    if(!selectedIds){this.trainingGuestDirectoryOpen=false;this.trainingSelectedIdentities.clear();}
     this.trainingPlayerSelectionKey = this._trainingSelectionKey(date);
     this.trainingPlayerQuery = "";
     this.trainingPlayerPage = 1;
@@ -474,9 +477,8 @@ export class TrainingView {
   _trainingDirectoryFallback(date, query = "", page = 1) {
     const current = this._eligiblePlayers(date);
     const currentById = new Map(current.map(player => [String(player.id), player]));
-    const all = DataStore.getPlayerDirectory?.()
-      || DataStore.getTeamPlayers?.(this.teamId)
-      || current;
+    // Offline fallback is limited to the active roster, not a cross-club cache.
+    const all = current;
     const seen = new Set();
     const rows = [];
 
@@ -538,7 +540,7 @@ export class TrainingView {
     };
   }
 
-  _renderTrainingPlayerRows(rows = []) {
+  _renderTrainingPlayerRows(rows = [], {directory=false, rosterIds=new Set()}={}) {
     if (!rows.length) {
       return '<p class="p360-empty-inline">No hay jugadores que coincidan con la búsqueda.</p>';
     }
@@ -547,6 +549,7 @@ export class TrainingView {
       const id = String(player.player_id || player.id || "");
       const name = [player.first_name, player.last_name].filter(Boolean).join(" ") || playerName(player);
       const checked = this.trainingPlayerSelection.has(id);
+      if(directory&&rosterIds.has(id))return `<div class="p360-player-check"><span class="p360-player-main"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(this.t("training.history.inRoster","En plantilla"))}</small></span></div>`;
       const contextLabel = player.is_current_roster
         ? "Plantilla actual"
         : (player.team_name || (player.is_current_team ? "Histórico del equipo" : "Otro jugador"));
@@ -568,11 +571,12 @@ export class TrainingView {
     if (selectedIds) this._resetTrainingPlayerSelection(date, selectedIds);
     else this._ensureTrainingPlayerSelection(date);
 
-    const directory = state || this._trainingDirectoryFallback(
-      date,
-      this.trainingPlayerQuery,
-      this.trainingPlayerPage
-    );
+    const roster=this._eligiblePlayers(date).map(p=>({...p,player_id:p.id,is_current_roster:true}));
+    const rosterIds=new Set(roster.map(p=>String(p.player_id)));
+    const directory=state||{rows:[],page:1,pages:0,total:0};
+    for(const row of directory.rows||[])this.trainingSelectedIdentities.set(String(row.player_id||row.id),row);
+    const selectedGuests=[...this.trainingPlayerSelection].filter(id=>!rosterIds.has(id)).map(id=>this.trainingSelectedIdentities.get(id)||{player_id:id,name:"Jugador · "+id.slice(0,8)});
+    const visibleGuestIds=new Set(selectedGuests.map(p=>String(p.player_id||p.id)));
     const page = directory.page || 1;
     const pages = directory.pages || 0;
     const total = directory.total || 0;
@@ -580,40 +584,29 @@ export class TrainingView {
     return `
       <div class="p360-player-directory" data-date="${escapeHtml(date)}">
         <div class="p360-player-search-row">
-          <label>
-            <span>Buscar jugadores</span>
-            <input
-              type="search"
-              id="p360-player-search"
-              value="${escapeHtml(this.trainingPlayerQuery)}"
-              placeholder="Nombre, dorsal o equipo…"
-              autocomplete="off"
-            />
-          </label>
-          <span class="p360-selected-count" aria-live="polite">
-            ${this.trainingPlayerSelection.size} seleccionado${this.trainingPlayerSelection.size === 1 ? "" : "s"}
-          </span>
+          <strong>${escapeHtml(this.t("training.history.roster","Plantilla actual"))}</strong>
+          <span class="p360-selected-count" aria-live="polite">${this.trainingPlayerSelection.size} seleccionado${this.trainingPlayerSelection.size === 1 ? "" : "s"}</span>
         </div>
-
         <div class="p360-participant-tools">
-          <span class="p360-default-hint">La plantilla de la temporada actual aparece primero. Puedes buscar y añadir otros jugadores accesibles.</span>
-          <button type="button" class="p360-link-btn" id="p360-select-all-players">Plantilla actual</button>
-          <button type="button" class="p360-link-btn" id="p360-select-visible-players">Seleccionar visibles</button>
-          <button type="button" class="p360-link-btn" id="p360-clear-visible-players">Desmarcar visibles</button>
-          <button type="button" class="p360-link-btn" id="p360-clear-all-players">
-            ${escapeHtml(this.t("player360.training.clear_all", "Ninguno"))}
-          </button>
+          <button type="button" class="p360-link-btn" id="p360-select-all-players">${escapeHtml(this.t("training.history.selectRoster","Seleccionar plantilla"))}</button>
+          <button type="button" class="p360-link-btn" id="p360-select-visible-players">${escapeHtml(this.t("training.history.selectVisible","Seleccionar visibles"))}</button>
+          <button type="button" class="p360-link-btn" id="p360-clear-visible-players">${escapeHtml(this.t("training.history.clearVisible","Desmarcar visibles"))}</button>
+          <button type="button" class="p360-link-btn" id="p360-clear-all-players">${escapeHtml(this.t("player360.training.clear_all","Ninguno"))}</button>
         </div>
-
-        <div class="p360-player-check-grid">
-          ${this._renderTrainingPlayerRows(directory.rows || [])}
-        </div>
-
-        <div class="p360-player-pagination" aria-label="Paginación de jugadores">
-          <button type="button" class="p360-secondary-btn p360-player-prev" ${page <= 1 ? "disabled" : ""}>← Anterior</button>
-          <span>Página ${pages ? page : 0} de ${pages} · ${total} jugador${total === 1 ? "" : "es"} · máximo 15</span>
-          <button type="button" class="p360-secondary-btn p360-player-next" ${!pages || page >= pages ? "disabled" : ""}>Siguiente →</button>
-        </div>
+        <div class="p360-player-check-grid p360-roster-grid">${this._renderTrainingPlayerRows(roster)}</div>
+        ${selectedGuests.length?`<strong>${escapeHtml(this.t("training.history.guestsAdded","Otros jugadores seleccionados"))}</strong><div class="p360-player-check-grid p360-selected-guests">${this._renderTrainingPlayerRows(selectedGuests)}</div>`:""}
+        <button type="button" class="p360-secondary-btn" id="p360-toggle-guest-directory" aria-expanded="${this.trainingGuestDirectoryOpen}">${escapeHtml(this.t(this.trainingGuestDirectoryOpen?"training.history.closeGuests":"training.history.addGuests",this.trainingGuestDirectoryOpen?"Cerrar directorio":"Añadir otros jugadores"))}</button>
+        ${this.trainingGuestDirectoryOpen?`<section class="p360-guest-directory">
+          <label>${escapeHtml(this.t("training.history.searchGuests","Buscar jugadores disponibles"))}<input type="search" id="p360-player-search" value="${escapeHtml(this.trainingPlayerQuery)}" autocomplete="off"/></label>
+          <p class="p360-card-text">${escapeHtml(this.t("training.history.guestScope","Solo jugadores registrados a los que tienes acceso. No se modifica la plantilla."))}</p>
+          ${directory.unavailable?`<p role="status">${escapeHtml(this.t("training.history.directoryUnavailable","Directorio no disponible. Inténtalo de nuevo."))}</p>`:""}
+          <div class="p360-player-check-grid p360-guest-results">${(directory.rows||[]).map(row=>visibleGuestIds.has(String(row.player_id||row.id))?`<div class="p360-player-check"><span class="p360-player-main"><strong>${escapeHtml(playerName(row))}</strong><small>${escapeHtml(this.t("training.history.alreadyAdded","Ya incluido"))}</small></span></div>`:this._renderTrainingPlayerRows([row],{directory:true,rosterIds})).join("")||`<p>${escapeHtml(this.t("training.history.noGuests","No hay jugadores disponibles."))}</p>`}</div>
+          <div class="p360-player-pagination">
+            <button type="button" class="p360-secondary-btn p360-player-prev" ${page<=1?"disabled":""}>← ${escapeHtml(this.t("training.history.previous","Anterior"))}</button>
+            <span>${escapeHtml(this.t("training.history.page","Página {page} de {pages}",{page:pages?page:0,pages}))} · ${total} · ${escapeHtml(this.t("training.history.maxTen","máximo 10"))}</span>
+            <button type="button" class="p360-secondary-btn p360-player-next" ${!pages||page>=pages?"disabled":""}>${escapeHtml(this.t("training.history.next","Siguiente"))} →</button>
+          </div>
+        </section>`:""}
       </div>
     `;
   }
@@ -638,7 +631,7 @@ export class TrainingView {
     const requestSeq = ++this.trainingPlayerRequestSeq;
 
     let directory = null;
-    try {
+    if(this.trainingGuestDirectoryOpen)try {
       directory = await this.playerDirectoryService.search({
         teamSeasonId: this.teamSeasonId,
         query: this.trainingPlayerQuery,
@@ -646,14 +639,13 @@ export class TrainingView {
         pageSize: TRAINING_PLAYER_PAGE_SIZE
       });
     } catch (error) {
-      console.warn("[Training V56] Directorio remoto no disponible; usando memoria autorizada:", error?.message || error);
+      console.warn("[Training V56] Directorio remoto no disponible:",error?.code||"DIRECTORY_UNAVAILABLE");
     }
 
     if (requestSeq !== this.trainingPlayerRequestSeq) return;
 
-    if (!directory || (!directory.rows?.length && !directory.total)) {
-      directory = this._trainingDirectoryFallback(date, this.trainingPlayerQuery, this.trainingPlayerPage);
-    }
+    if (!directory) directory={rows:[],page:1,pages:0,total:0,unavailable:this.trainingGuestDirectoryOpen};
+    if(requestSeq!==this.trainingPlayerRequestSeq||!target.isConnected)return;
 
     if (directory.pages > 0 && this.trainingPlayerPage > directory.pages) {
       this.trainingPlayerPage = directory.pages;
@@ -865,14 +857,14 @@ export class TrainingView {
 
           <label class="p360-free-note">
             <span>Algo más que quieras dejar escrito <small>(opcional)</small></span>
-            <textarea id="p360-training-notes" rows="2" maxlength="1000" placeholder="Ej. Mucho trabajo de salida de presión y finalizaciones con contacto."></textarea>
+            <textarea id="p360-training-notes" rows="2" maxlength="1000" placeholder="${escapeHtml(this.t("training.history.guestNote","Observaciones o asistencia de un jugador aún no registrado. Podrás añadirlo al editar la sesión."))}"></textarea>
           </label>
 
           <section class="p360-subsection p360-quick-players">
             <div class="p360-subsection-head">
               <div>
                 <strong>Jugadores del entrenamiento</strong>
-                <small>La plantilla de la temporada queda preseleccionada. Puedes desmarcar, buscar y añadir cualquier otro jugador disponible.</small>
+                <small>${escapeHtml(this.t("training.history.rosterHint","Selecciona la plantilla habitual y añade otros jugadores registrados si hace falta."))}</small>
               </div>
             </div>
             <div id="p360-training-player-options">
@@ -2276,6 +2268,10 @@ export class TrainingView {
   _bindParticipantSelectionTools(container) {
     const directory = container.querySelector("#p360-training-player-options");
     if (!directory) return;
+    directory.querySelector("#p360-toggle-guest-directory")?.addEventListener("click",()=>{
+      this.trainingGuestDirectoryOpen=!this.trainingGuestDirectoryOpen;
+      this._refreshTrainingPlayerOptions(container,date,{query:"",page:1});
+    });
     const date = directory.querySelector(".p360-player-directory")?.dataset.date
       || container.querySelector("#p360-training-date")?.value
       || this._defaultDate();
@@ -2297,7 +2293,7 @@ export class TrainingView {
     });
 
     directory.querySelector("#p360-select-all-players")?.addEventListener("click", () => {
-      this._resetTrainingPlayerSelection(date);
+      for(const player of this._eligiblePlayers(date))this.trainingPlayerSelection.add(String(player.id));
       this._refreshTrainingPlayerOptions(container, date, {
         query: this.trainingPlayerQuery,
         page: this.trainingPlayerPage
@@ -2335,6 +2331,7 @@ export class TrainingView {
       const count = directory.querySelector(".p360-selected-count");
       if (count) count.textContent = "0 seleccionados";
       this.trainingMinutesOverrides.clear();
+      this._refreshTrainingPlayerOptions(container,date);
     });
 
     const search = directory.querySelector("#p360-player-search");
@@ -2571,6 +2568,7 @@ export class TrainingView {
 
       const cloneDate = trainingDate?.value || this._defaultDate();
       const selected = [...new Set((session.participants || []).map(participant => String(participant.player_id)).filter(Boolean))];
+      for(const id of selected){const identity=this.trainingPlayerIdentities?.get(id)||this._playerDirectory().get(id);if(identity)this.trainingSelectedIdentities.set(id,identity);}
       this.trainingMinutesOverrides = new Map((session.participants || []).filter(p => p.duration_override_minutes != null || p.participated_minutes != null).map(p => [String(p.player_id),Number(p.duration_override_minutes ?? p.participated_minutes)]));
       await this._refreshTrainingPlayerOptions(container, cloneDate, {
         selectedIds: selected,

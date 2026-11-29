@@ -79,8 +79,8 @@ try {
   assert.equal(await page.locator('input[name="p360-training-player"]:checked').count(),3);
   assert.equal(await page.locator("#p360-training-player-options").isVisible(),true);
   assert.equal(await page.locator("#p360-training-advanced").getAttribute("open"),null);
-  assert.equal(await page.locator('input[name="p360-training-player"]').count(),15);
-  assert.match(await page.locator(".p360-player-pagination").textContent(),/máximo 15/);
+  assert.equal(await page.locator('.p360-roster-grid input[name="p360-training-player"]').count(),3);
+  assert.equal(await page.locator("#p360-player-search").count(),0);
 
   await page.locator("#p360-clone-source").selectOption("20000000-0000-4000-8000-000000000001");
   await page.locator("#p360-clone-training").click();
@@ -98,7 +98,7 @@ try {
   assert.equal(await page.locator('input[name="p360-training-player"]:checked').count(),0);
   assert.match(await page.locator('.p360-selected-count').textContent(),/0 seleccionados/);
   await page.locator("#p360-select-visible-players").click();
-  assert.equal(await page.locator('input[name="p360-training-player"]:checked').count(),15);
+  assert.equal(await page.locator('input[name="p360-training-player"]:checked').count(),3);
   // Restore the cloned original subset before testing additional guest search.
   await page.locator("#p360-clone-training").click();
   assert.equal(await page.locator('input[name="p360-training-player"]:checked').count(),2);
@@ -107,16 +107,21 @@ try {
   await page.dispatchEvent("#p360-training-date", "change");
   await page.waitForTimeout(120);
 
+  await page.locator("#p360-toggle-guest-directory").click();
+  await page.locator("#p360-player-search").waitFor();
+  assert.equal(await page.locator(".p360-guest-results .p360-player-check").count(),10);
+  assert.match(await page.locator(".p360-player-pagination").textContent(),/máximo 10/);
   await page.locator("#p360-player-search").fill("Invitado 17");
   await page.waitForTimeout(350);
-  assert.equal(await page.locator('input[name="p360-training-player"]').count(),1);
-  await page.locator('input[name="p360-training-player"]').check();
+  assert.equal(await page.locator('.p360-guest-results input[name="p360-training-player"]').count(),1);
+  await page.locator('.p360-guest-results input[name="p360-training-player"]').check();
   assert.match(await page.locator(".p360-selected-count").textContent(),/3 seleccionado/);
   await page.locator("#p360-player-search").fill("");
   await page.waitForTimeout(350);
-  assert.equal(await page.locator('input[name="p360-training-player"]').count(),15);
+  assert.equal(await page.locator(".p360-guest-results .p360-player-check").count(),10);
+  assert.equal(await page.locator(".p360-selected-guests input:checked").count(),1);
   assert.match(await page.locator(".p360-selected-count").textContent(),/3 seleccionado/);
-  await page.locator("#p360-training-notes").fill("Salida de presión y finalizaciones con contacto.");
+  await page.locator("#p360-training-notes").fill("Salida de presión. Asistió también un jugador sin registrar.");
   await page.locator('input[name="p360-training-focus"][value="SHOOT_FINISH"]').evaluate(el=>{el.checked=true;el.dispatchEvent(new Event("change",{bubbles:true}));});
   await page.locator('#p360-training-form button[type="submit"]').click();
   await page.waitForFunction(()=>window.__v55CreateCalls.length===1,null,{timeout:12000});
@@ -125,7 +130,7 @@ try {
   assert.deepEqual(saved.focusCodes.sort(),["GAME_5V5","SHOOT_FINISH","TECHNICAL"]);
   assert.equal(saved.cloneSourceId,"20000000-0000-4000-8000-000000000001");
   assert.equal(saved.entryMode,"CLONE");
-  assert.equal(saved.notes,"Salida de presión y finalizaciones con contacto.");
+  assert.equal(saved.notes,"Salida de presión. Asistió también un jugador sin registrar.");
   assert.equal(saved.durationMinutes,80);
   assert.equal(saved.participants.length,3);
   assert.ok(saved.participants.some(row=>row.player_id==="90000000-0000-4000-8000-000000000017"));

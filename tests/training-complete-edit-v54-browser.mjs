@@ -93,6 +93,7 @@ try {
   await person1.locator('.v54-assignment').nth(1).locator('.v54-part-reason').selectOption('LIMITED');
   // Remove another participant explicitly and add a guest from the paginated directory.
   await form.locator('.v54-person[data-player-id="10000000-0000-4000-8000-000000000002"] .v54-person-included').uncheck();
+  await form.locator('.v57-edit-add-player > summary').click();
   await form.locator('.v57-edit-player-search').fill('Invitado Memoria');
   await page.waitForTimeout(350);
   assert.equal(await form.locator('.v57-edit-player-result').count(),1);

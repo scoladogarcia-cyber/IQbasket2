@@ -192,9 +192,7 @@ export class TrainingCompleteEditV54View extends TrainingView {
   }
 
   _renderEditDirectoryShell(session,participants) {
-    const fallback=sameId(session.team_season_id,this.teamSeasonId)
-      ? this._trainingDirectoryFallback(session.session_date,'',1)
-      : {rows:[],total:0,page:1,pages:0};
+    const fallback={rows:[],total:0,page:1,pages:0};
     const included=new Set([...participants.keys()]);
     const pages=fallback.pages||0;
     return `<div class="v57-edit-directory">
@@ -206,7 +204,7 @@ export class TrainingCompleteEditV54View extends TrainingView {
       <div class="v57-edit-player-results">${this._renderEditDirectoryRows(fallback.rows||[],included)}</div>
       <div class="p360-player-pagination v57-edit-pagination">
         <button type="button" class="p360-secondary-btn v57-edit-prev" ${(fallback.page||1)<=1?'disabled':''}>← Anterior</button>
-        <span class="v57-edit-page-label">Página ${pages?fallback.page:0} de ${pages} · máximo 15</span>
+        <span class="v57-edit-page-label">Página ${pages?fallback.page:0} de ${pages} · máximo 10</span>
         <button type="button" class="p360-secondary-btn v57-edit-next" ${!pages||(fallback.page||1)>=pages?'disabled':''}>Siguiente →</button>
       </div>
     </div>`;
@@ -214,7 +212,7 @@ export class TrainingCompleteEditV54View extends TrainingView {
 
   async _refreshEditPlayerDirectory(form,session,{query=this.editPlayerQuery,page=this.editPlayerPage}={}) {
     const results=form.querySelector('.v57-edit-player-results');
-    if(!results)return;
+    if(!results||!form.querySelector('.v57-edit-add-player')?.open)return;
 
     this.editPlayerQuery=String(query||'').trim();
     this.editPlayerPage=Math.max(1,Number(page)||1);
@@ -225,17 +223,13 @@ export class TrainingCompleteEditV54View extends TrainingView {
         teamSeasonId:session.team_season_id,
         query:this.editPlayerQuery,
         page:this.editPlayerPage,
-        pageSize:15
+        pageSize:10
       });
     } catch(error) {
       console.warn('[Training V57] Directorio de edición no disponible; usando memoria autorizada:',error?.message||error);
     }
     if(seq!==this.editPlayerRequestSeq)return;
-    if(!directory||(!directory.rows?.length&&!directory.total)){
-      directory=sameId(session.team_season_id,this.teamSeasonId)
-        ? this._trainingDirectoryFallback(session.session_date,this.editPlayerQuery,this.editPlayerPage)
-        : {rows:[],total:0,page:1,pages:0};
-    }
+    if(!directory)directory={rows:[],total:0,page:1,pages:0,unavailable:true};
     if(directory.pages>0&&this.editPlayerPage>directory.pages){
       this.editPlayerPage=directory.pages;
       return this._refreshEditPlayerDirectory(form,session,{query:this.editPlayerQuery,page:this.editPlayerPage});
@@ -244,9 +238,9 @@ export class TrainingCompleteEditV54View extends TrainingView {
     const included=new Set([...form.querySelectorAll('.v54-person')].map(row=>String(row.dataset.playerId)));
     results.innerHTML=this._renderEditDirectoryRows(directory.rows||[],included);
     const status=form.querySelector('.v57-edit-directory-status');
-    if(status)status.textContent=`${directory.total||0} disponible${Number(directory.total)===1?'':'s'}`;
+    if(status)status.textContent=directory.unavailable?this.t('training.history.directoryUnavailable','Directorio no disponible. Inténtalo de nuevo.'):`${directory.total||0} disponible${Number(directory.total)===1?'':'s'}`;
     const label=form.querySelector('.v57-edit-page-label');
-    if(label)label.textContent=`Página ${directory.pages?directory.page:0} de ${directory.pages||0} · máximo 15`;
+    if(label)label.textContent=`Página ${directory.pages?directory.page:0} de ${directory.pages||0} · máximo 10`;
     const prev=form.querySelector('.v57-edit-prev');
     const next=form.querySelector('.v57-edit-next');
     if(prev)prev.disabled=(directory.page||1)<=1;
@@ -344,10 +338,9 @@ export class TrainingCompleteEditV54View extends TrainingView {
             <button type="button" class="p360-secondary-btn v54-no-players">Desmarcar todos</button>
           </div>
           <div class="v54-roster">${participantPlayers.sort((a,b)=>personName(a).localeCompare(personName(b))).map(player=>this._participantRow(player,participants.get(String(player.id)),blocks)).join('')}</div>
-          <div class="v57-edit-add-player">
-            <strong>Añadir otro jugador</strong>
+          <details class="v57-edit-add-player"><summary>${esc(this.t("training.history.addGuests","Añadir otros jugadores"))}</summary>
             ${this._renderEditDirectoryShell(session,participants)}
-          </div>
+          </details>
           <span class="v57-session-participant-count" hidden>${participants.size}</span>
         </section>
       </details>
@@ -362,7 +355,7 @@ export class TrainingCompleteEditV54View extends TrainingView {
           </div>
           <div class="p360-subsection-head"><div><strong>Bloques de trabajo</strong><small>Distribución de actividades y minutos de la sesión.</small></div><button type="button" class="p360-secondary-btn v54-add-block">＋ Añadir bloque</button></div>
           <div class="v54-block-list">${blocks.map((block,i)=>this._blockRow(block,i+1)).join('')}</div>
-          <label class="p360-free-note"><span>Observaciones</span><textarea class="v54-notes" maxlength="1000" rows="2">${esc(session.notes||'')}</textarea></label>
+          <label class="p360-free-note"><span>Observaciones</span><textarea class="v54-notes" maxlength="1000" rows="2" placeholder="${esc(this.t("training.history.guestNote","Observaciones o asistencia de un jugador aún no registrado. Podrás añadirlo al editar la sesión."))}">${esc(session.notes||'')}</textarea></label>
         </section>
       </details>
 
@@ -584,7 +577,7 @@ export class TrainingCompleteEditV54View extends TrainingView {
       }
     });
     this._eligibility(form);
-    await this._refreshEditPlayerDirectory(form,session,{query:'',page:1});
+    form.querySelector('.v57-edit-add-player')?.addEventListener('toggle',event=>{if(event.target.open)this._refreshEditPlayerDirectory(form,session,{query:'',page:1});});
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       const status=form.querySelector('.v54-save-status'),save=form.querySelector('button[type="submit"]');
