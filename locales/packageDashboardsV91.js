@@ -75,7 +75,14 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "coachScope": "Ámbito del entrenador",
     "activeTeam": "Equipo y temporada activos",
     "mySessions": "Sesiones registradas por mí",
-    "mySessionsNote": "Incluye únicamente sesiones que has registrado en los contextos autorizados. No atribuye automáticamente quién las impartió."
+    "mySessionsNote": "Incluye únicamente sesiones que has registrado en los contextos autorizados. No atribuye automáticamente quién las impartió.",
+    "familyReview": "Vista de comprobación de superadministración: solo estadísticas deportivas del equipo y temporada activos. No es una sesión familiar ni concede acceso familiar.",
+    "familyNoLink": "No hay deportistas vinculados a esta cuenta. Puedes gestionar un vínculo desde el espacio familiar.",
+    "familyUnlicensed": "El deportista seleccionado no tiene acceso a este producto. Selecciona otro deportista o revisa el espacio familiar.",
+    "openFamily": "Abrir espacio familiar",
+    "teamBasic": "Resumen básico disponible. Las estadísticas avanzadas requieren una licencia o revisión de superadministración.",
+    "reviewPeriod": "Los totales corresponden al equipo, temporada y fechas seleccionados. Los datos familiares privados no se muestran.",
+    "retryDashboard": "Reintentar carga"
   },
   "ca": {
     "teams": "Rendiment col·lectiu",
@@ -152,7 +159,14 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "coachScope": "Àmbit de l'entrenador",
     "activeTeam": "Equip i temporada actius",
     "mySessions": "Sessions registrades per mi",
-    "mySessionsNote": "Inclou només sessions que has registrat als contextos autoritzats. No atribueix automàticament qui les ha impartit."
+    "mySessionsNote": "Inclou només sessions que has registrat als contextos autoritzats. No atribueix automàticament qui les ha impartit.",
+    "familyReview": "Vista de comprovació de superadministració: només estadístiques esportives de l’equip i temporada actius. No és una sessió familiar ni concedeix accés familiar.",
+    "familyNoLink": "No hi ha esportistes vinculats a aquest compte. Pots gestionar un vincle des de l’espai familiar.",
+    "familyUnlicensed": "L’esportista seleccionat no té accés a aquest producte. Selecciona’n un altre o revisa l’espai familiar.",
+    "openFamily": "Obre l’espai familiar",
+    "teamBasic": "Resum bàsic disponible. Les estadístiques avançades requereixen una llicència o revisió de superadministració.",
+    "reviewPeriod": "Els totals corresponen a l’equip, temporada i dates seleccionats. No es mostren dades familiars privades.",
+    "retryDashboard": "Torna a carregar"
   },
   "en": {
     "teams": "Team performance",
@@ -229,7 +243,14 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "coachScope": "Coach scope",
     "activeTeam": "Active team and season",
     "mySessions": "Sessions I recorded",
-    "mySessionsNote": "Only sessions you recorded in authorized contexts. This does not imply you led them."
+    "mySessionsNote": "Only sessions you recorded in authorized contexts. This does not imply you led them.",
+    "familyReview": "Superadmin review: sporting statistics for the active team and season only. This is not a family session or a grant of family access.",
+    "familyNoLink": "No athletes are linked to this account. Manage a link in the family workspace.",
+    "familyUnlicensed": "The selected athlete does not have access to this product. Select another athlete or review the family workspace.",
+    "openFamily": "Open family workspace",
+    "teamBasic": "Basic summary available. Advanced statistics require a license or superadmin review.",
+    "reviewPeriod": "Totals cover the selected team, season and dates. Private family data is not shown.",
+    "retryDashboard": "Retry loading"
   },
   "fr": {
     "teams": "Performance collective",
@@ -306,6 +327,13 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "coachScope": "Périmètre de l'entraîneur",
     "activeTeam": "Équipe et saison actives",
     "mySessions": "Séances que j’ai enregistrées",
-    "mySessionsNote": "Uniquement les séances que vous avez enregistrées dans les contextes autorisés. Cela ne signifie pas que vous les avez dirigées."
+    "mySessionsNote": "Uniquement les séances que vous avez enregistrées dans les contextes autorisés. Cela ne signifie pas que vous les avez dirigées.",
+    "familyReview": "Vue de contrôle superadministrateur : uniquement les statistiques sportives de l’équipe et de la saison actives. Ce n’est pas une session familiale ni un octroi d’accès familial.",
+    "familyNoLink": "Aucun sportif n’est lié à ce compte. Gérez un lien dans l’espace familial.",
+    "familyUnlicensed": "Le sportif sélectionné n’a pas accès à ce produit. Sélectionnez un autre sportif ou consultez l’espace familial.",
+    "openFamily": "Ouvrir l’espace familial",
+    "teamBasic": "Résumé de base disponible. Les statistiques avancées nécessitent une licence ou un contrôle superadministrateur.",
+    "reviewPeriod": "Les totaux couvrent l’équipe, la saison et les dates sélectionnées. Les données familiales privées ne sont pas affichées.",
+    "retryDashboard": "Réessayer le chargement"
   }
 });
