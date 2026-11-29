@@ -60,7 +60,15 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "PLANNED": "Pendiente",
     "IN_PROGRESS": "En curso",
     "COMPLETED": "Completada",
-    "objectiveNote": "Acciones del ciclo actual; no representan una nota de talento."
+    "objectiveNote": "Acciones del ciclo actual; no representan una nota de talento.",
+    "shots": "Mapa de tiro",
+    "shotLocated": "Tiros localizados / registrados",
+    "shotMade": "Anotado",
+    "shotMissed": "Fallado",
+    "lineups": "Quintetos registrados",
+    "differential": "Diferencial",
+    "lineupNote": "Ordenados por minutos registrados, no por calidad.",
+    "shotNote": "Solo tiros de campo con coordenadas válidas; no representa los intentos sin localización."
   },
   "ca": {
     "teams": "Rendiment col·lectiu",
@@ -122,7 +130,15 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "PLANNED": "Pendent",
     "IN_PROGRESS": "En curs",
     "COMPLETED": "Completada",
-    "objectiveNote": "Accions del cicle actual; no representen una nota de talent."
+    "objectiveNote": "Accions del cicle actual; no representen una nota de talent.",
+    "shots": "Mapa de tir",
+    "shotLocated": "Tirs localitzats / registrats",
+    "shotMade": "Anotat",
+    "shotMissed": "Fallat",
+    "lineups": "Quintets registrats",
+    "differential": "Diferencial",
+    "lineupNote": "Ordenats per minuts registrats, no per qualitat.",
+    "shotNote": "Només tirs de camp amb coordenades vàlides; no representa els intents sense localització."
   },
   "en": {
     "teams": "Team performance",
@@ -184,7 +200,15 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "PLANNED": "Pending",
     "IN_PROGRESS": "In progress",
     "COMPLETED": "Completed",
-    "objectiveNote": "Actions in the current cycle; not a talent rating."
+    "objectiveNote": "Actions in the current cycle; not a talent rating.",
+    "shots": "Shot chart",
+    "shotLocated": "Located / recorded shots",
+    "shotMade": "Made",
+    "shotMissed": "Missed",
+    "lineups": "Recorded lineups",
+    "differential": "Point differential",
+    "lineupNote": "Sorted by recorded minutes, not quality.",
+    "shotNote": "Only field goals with valid coordinates; attempts without location are not shown."
   },
   "fr": {
     "teams": "Performance collective",
@@ -246,6 +270,14 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "PLANNED": "En attente",
     "IN_PROGRESS": "En cours",
     "COMPLETED": "Terminée",
-    "objectiveNote": "Actions du cycle actuel ; il ne s’agit pas d’une note de talent."
+    "objectiveNote": "Actions du cycle actuel ; il ne s’agit pas d’une note de talent.",
+    "shots": "Carte des tirs",
+    "shotLocated": "Tirs localisés / enregistrés",
+    "shotMade": "Réussi",
+    "shotMissed": "Manqué",
+    "lineups": "Cinq majeurs enregistrés",
+    "differential": "Différentiel",
+    "lineupNote": "Triés par minutes enregistrées, pas par qualité.",
+    "shotNote": "Uniquement les tirs de champ aux coordonnées valides ; les tentatives non localisées ne sont pas affichées."
   }
 });
