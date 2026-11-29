@@ -19,10 +19,13 @@ assert.match(
 
 assert.match(
   layout,
-  /data-route-key=["']training["'][\s\S]{0,300}#\/training|#\/training[\s\S]{0,300}data-route-key=["']training["']/,
-  "LayoutView debe enlazar Entrenamientos con #/training"
+  /key:\s*"training"[\s\S]{0,250}route:\s*"training"/,
+  "LayoutView debe declarar la ruta de Entrenamientos"
 );
 
+assert.match(layout,/data-route-key="\$\{item.key\}"/);
+assert.match(layout,/\#\/"\+item.route/);
+assert.match(layout,/disabled: isTrainingRestricted/);
 assert.match(
   permissions,
   /training:\s*Permission\.VIEW_TRAINING/,

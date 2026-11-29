@@ -246,9 +246,9 @@ export class LayoutView {
         titleKey: "navigation.groups.team",
         defaultTitle: "EQUIPO",
         items: [
-          { key: "team", labelKey: "team", fallback: "Equipo", route: "team", svg: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle>' },
-          { key: "players", labelKey: "players", fallback: "Jugadores", route: "players", svg: '<circle cx="12" cy="8" r="5"></circle><path d="M20 21a8 8 0 1 0-16 0"></path>' },
-          { key: "games", labelKey: "games", fallback: "Partidos", route: "games", svg: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>' },
+          { key: "team", disabled: !hasRolePermission(Permission.VIEW_TEAM), labelKey: "team", fallback: "Equipo", route: "team", svg: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle>' },
+          { key: "players", disabled: !hasRolePermission(Permission.VIEW_ROSTER), labelKey: "players", fallback: "Jugadores", route: "players", svg: '<circle cx="12" cy="8" r="5"></circle><path d="M20 21a8 8 0 1 0-16 0"></path>' },
+          { key: "games", disabled: !hasRolePermission(Permission.VIEW_GAMES), labelKey: "games", fallback: "Partidos", route: "games", svg: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>' },
           { key: "lineups", labelKey: "lineups", fallback: "Quintetos", route: "lineups", svg: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><circle cx="19" cy="11" r="2"></circle>' }
         ]
       },
@@ -316,7 +316,7 @@ export class LayoutView {
     const packageAccess = resolvePackageNavigation({role:userRole});
     const effectiveNavGroups = buildPackageNavigation(navGroups, packageAccess);
     const desktopNavMarkup = effectiveNavGroups.map(group => `
-      ${group.packageId ? `<details class="nav-group package-nav-group" data-package-id="${group.packageId}" open><summary class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle)}</summary>` : `<div class="nav-group"><span class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle).toUpperCase()}</span>`}
+      ${group.packageId ? `<details class="nav-group package-nav-group" data-nav-group="${group.titleKey}" data-package-id="${group.packageId}" open><summary class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle)}</summary>` : `<div class="nav-group" data-nav-group="${group.titleKey}"><span class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle).toUpperCase()}</span>`}
         ${group.items.map(item => {
           const isActive = currentActiveKey === item.key;
           const label = LayoutView.t(item.labelKey, item.fallback);
@@ -333,7 +333,7 @@ export class LayoutView {
       ${group.packageId ? "</details>" : "</div>"}
     `).join("");
 
-    const packageDrawerMarkup = effectiveNavGroups.map(group=>`<details class="package-drawer-group" ${group.packageId ? `data-package-id="${group.packageId}"` : ""} open><summary>${LayoutView.t(group.titleKey,group.defaultTitle)}</summary><div class="package-drawer-links">${group.items.map(item=>`<a class="drawer-item ${item.disabled ? "disabled-link" : ""}" data-route-key="${item.key}" href="${item.disabled ? "javascript:void(0);" : "#/"+item.route}"><svg class="drawer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">${item.svg}</svg><span>${LayoutView.t(item.labelKey,item.fallback)}${item.disabled ? " 🔒" : ""}</span></a>`).join("")}</div></details>`).join("");
+    const packageDrawerMarkup = effectiveNavGroups.map(group=>`<details class="package-drawer-group" data-nav-group="${group.titleKey}" ${group.packageId ? `data-package-id="${group.packageId}"` : ""} open><summary>${LayoutView.t(group.titleKey,group.defaultTitle)}</summary><div class="package-drawer-links">${group.items.map(item=>`<a class="drawer-item ${item.disabled ? "disabled-link" : ""}" data-route-key="${item.key}" href="${item.disabled ? "javascript:void(0);" : "#/"+item.route}"><svg class="drawer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">${item.svg}</svg><span>${LayoutView.t(item.labelKey,item.fallback)}${item.disabled ? " 🔒" : ""}</span></a>`).join("")}</div></details>`).join("");
 
     const teamOptionsMarkup = teamsToRender.length > 0 ? teamsToRender.map(t => `
       <option value="${t.id}" ${String(t.id) === String(currentActiveTeamId) ? 'selected' : ''}>
@@ -453,11 +453,11 @@ export class LayoutView {
             <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
             <span class="mobile-label">${LayoutView.t("dashboard", "Dashboard")}</span>
           </a>
-          <a href="#/team" class="mobile-nav-item ${currentActiveKey === 'team' ? 'active' : ''}" data-route-key="team">
+          <a href="${hasRolePermission(Permission.VIEW_TEAM) ? '#/team' : 'javascript:void(0);'}" class="mobile-nav-item ${currentActiveKey === 'team' ? 'active' : ''} ${hasRolePermission(Permission.VIEW_TEAM) ? '' : 'disabled-link'}" data-route-key="team">
             <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
             <span class="mobile-label">${LayoutView.t("team", "Equipo")}</span>
           </a>
-          <a href="#/games" class="mobile-nav-item ${currentActiveKey === 'games' ? 'active' : ''}" data-route-key="games">
+          <a href="${hasRolePermission(Permission.VIEW_GAMES) ? '#/games' : 'javascript:void(0);'}" class="mobile-nav-item ${currentActiveKey === 'games' ? 'active' : ''} ${hasRolePermission(Permission.VIEW_GAMES) ? '' : 'disabled-link'}" data-route-key="games">
             <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line></svg>
             <span class="mobile-label">${LayoutView.t("games", "Partidos")}</span>
           </a>
@@ -484,69 +484,7 @@ export class LayoutView {
               <button type="button" id="btn-close-drawer" class="drawer-close">&times;</button>
             </div>
             <div class="drawer-grid">
-              ${packageAccess.mode !== "LEGACY" ? packageDrawerMarkup : `
-              <a href="#/approvals" class="drawer-item" data-route-key="approvals">
-                <span class="drawer-icon">📥</span>
-                <span>${LayoutView.t("approval_center", "Solicitudes")}</span>
-              </a>
-              <a href="#/advanced" class="drawer-item">
-                <span class="drawer-icon">📈</span>
-                <span>${LayoutView.t("advanced_stats", "Stats Avanzadas")}</span>
-              </a>
-              <a href="#/players" class="drawer-item">
-                <span class="drawer-icon">👤</span>
-                <span>${LayoutView.t("players", "Jugadores")}</span>
-              </a>
-              <a href="${isTrainingRestricted ? 'javascript:void(0);' : '#/training'}" class="drawer-item ${isTrainingRestricted ? 'disabled-link' : ''}" data-route-key="training">
-                <span class="drawer-icon">🏋️</span>
-                <span>${LayoutView.t("player360.training.nav", "Entrenamientos")}${isTrainingRestricted ? ' 🔒' : ''}</span>
-              </a>
-              <a href="${isNutritionRestricted ? 'javascript:void(0);' : '#/nutrition'}" class="drawer-item ${isNutritionRestricted ? 'disabled-link' : ''}" data-route-key="nutrition">
-                <span class="drawer-icon">🥤</span>
-                <span>${LayoutView.t("player360.nutrition.nav", "Nutrición")}${isNutritionRestricted ? ' 🔒' : ''}</span>
-              </a>
-              <a href="${isPassportRestricted ? 'javascript:void(0);' : '#/' + passportRoute}" class="drawer-item ${isPassportRestricted ? 'disabled-link' : ''}" data-route-key="passport">
-                <span class="drawer-icon">🪪</span>
-                <span>${LayoutView.t("player_passport", "Pasaporte")}${isPassportRestricted ? ' 🔒' : ''}</span>
-              </a>
-              <a href="#/lineups" class="drawer-item">
-                <span class="drawer-icon">🏀</span>
-                <span>${LayoutView.t("lineups", "Quintetos")}</span>
-              </a>
-              <a href="${isComparatorRestricted ? 'javascript:void(0);' : '#/comparator'}" class="drawer-item ${isComparatorRestricted ? 'disabled-link' : ''}">
-                <span class="drawer-icon">⚖️</span>
-                <span>${LayoutView.t("comparator", "Comparador")}${isComparatorRestricted ? ' 🔒' : ''}</span>
-              </a>
-              <a href="#/reports" class="drawer-item">
-                <span class="drawer-icon">📄</span>
-                <span>${LayoutView.t("reports", "Informes")}</span>
-              </a>
-              <a href="#/family-advisor" class="drawer-item">
-                <span class="drawer-icon">👨‍👩‍👧‍👦</span>
-                <span>${LayoutView.t("family_advisor", "Familias & Bienestar")}</span>
-              </a>
-              <a href="${isAiRestricted ? 'javascript:void(0);' : '#/ask'}" class="drawer-item ${isAiRestricted ? 'disabled-link' : ''}">
-                <span class="drawer-icon">🤖</span>
-                <span>${LayoutView.t("ask_ai", "Asistente IQ")}${isAiRestricted ? ' 🔒' : ''}</span>
-              </a>
-              ${canViewPrivacy ? `
-              <a href="#/privacy" class="drawer-item" data-route-key="privacy">
-                <span class="drawer-icon">🛡️</span>
-                <span>${LayoutView.t("privacy_center", "Privacidad y accesos")}</span>
-              </a>` : ""}
-              <a href="#/profile" class="drawer-item">
-                <span class="drawer-icon">👤</span>
-                <span>${LayoutView.t("profile", "Perfil")}</span>
-              </a>
-              <a href="#/feedback" class="drawer-item" data-route-key="feedback">
-                <span class="drawer-icon">ðŸ’¬</span>
-                <span>${LayoutView.t("feedback", "Enviar comentarios")}</span>
-              </a>
-              <a href="#/settings" class="drawer-item">
-                <span class="drawer-icon">⚙️</span>
-                <span>${LayoutView.t("settings", "Configuración")}</span>
-              </a>
-              `}
+              ${packageDrawerMarkup}
               <button type="button"
                       id="btn-mobile-logout"
                       class="drawer-item drawer-item-logout"

@@ -13,7 +13,11 @@ for(const role of ["ADMIN","SUPERADMIN"]){
  for(const key of keys)assert.ok(all.includes(key),key);
  assert.ok(groups.find(g=>g.titleKey==="packages.common").items.some(i=>i.key==="reports"));
 }
-assert.equal(buildPackageNavigation(legacy,resolvePackageNavigation({role:"ENTRENADOR"})),legacy);
+const legacyResult=buildPackageNavigation(legacy,resolvePackageNavigation({role:"ENTRENADOR"}));
+assert.deepEqual(legacyResult[0].items.map(i=>i.key),["dashboard","team","players","games","approvals","business"]);
+assert.deepEqual(legacyResult.flatMap(g=>g.items.map(i=>i.key)).sort(),[...keys].sort());
+const locked=buildPackageNavigation([{titleKey:"legacy",items:[{key:"team",disabled:true,route:"team"}]}],resolvePackageNavigation({role:"JUGADOR"}));
+assert.equal(locked[0].items[0].disabled,true);
 const selected=resolvePackageNavigation({role:"ENTRENADOR",verifiedPackageIds:["COACHES","PLAYERS","COACHES","invalid"]});
 assert.deepEqual(selected.ids,["COACHES","PLAYERS"]);
 const combined=buildPackageNavigation(legacy,selected);
@@ -28,11 +32,12 @@ for(const [lang,label] of Object.entries({es:"Datos del equipo",ca:"Dades de lâ€
 }
 const admin=buildPackageNavigation(legacy,resolvePackageNavigation({role:"ADMIN"}));
 const data=admin.find(g=>g.titleKey==="packages.common");
-for(const key of ["team","players","games"])assert.ok(data.items.some(i=>i.key===key),key);
+for(const key of ["team","players","games"]){assert.ok(admin.find(g=>g.titleKey==="navigation.groups.general").items.some(i=>i.key===key),key);assert.ok(!data.items.some(i=>i.key===key),key);}
 assert.ok(!data.items.some(i=>i.key==="training"));
 assert.deepEqual(admin.find(g=>g.titleKey==="player360.training.nav").items.map(i=>i.key),["training"]);
 const teamsOnly=buildPackageNavigation(legacy,resolvePackageNavigation({role:"ENTRENADOR",verifiedPackageIds:["TEAMS"]}));
-assert.deepEqual(teamsOnly.find(g=>g.titleKey==="packages.common").items.map(i=>i.key),["team","players","games"]);
+assert.deepEqual(teamsOnly.find(g=>g.titleKey==="navigation.groups.general").items.map(i=>i.key),["dashboard","team","players","games","approvals","business"]);
+assert.ok(!teamsOnly.some(g=>g.packageId&&g.items.some(i=>["team","players","games"].includes(i.key))));
 assert.ok(teamsOnly.find(g=>g.titleKey==="player360.training.nav").items.some(i=>i.key==="training"));
 for(const key of ["profile","settings","privacy","dashboard","business"])assert.ok(!data.items.some(i=>i.key===key));
 console.log("PACKAGE_NAVIGATION_POLICY_OK");
