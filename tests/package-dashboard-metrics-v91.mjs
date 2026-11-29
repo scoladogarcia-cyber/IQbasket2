@@ -46,3 +46,12 @@ assert.equal(lineupProjection([],roster).length,0);
 assert.deepEqual(lineupProjection([quintet,{...quintet,game_id:"g2",player_ids:["e","d","c","b","a"]}],roster),[{names:["a","b","c","d","e"],minutes:4,games:2,differential:4}]);
 assert.equal(lineupProjection([{...quintet,player_ids:["a","a","c","d","e"]}],roster).length,0);
 console.log("PACKAGE_DASHBOARD_METRICS_OK");
+
+// A persisted result with an outstanding live closure must match General's scoreboard.
+const pastUnclosed={...game,id:"historic-unclosed",date:"2026-10-10",play_state:"LIVE",status:"En curso",team_score:54,opponent_score:71};
+const sixWins=Array.from({length:6},(_,i)=>({...game,id:"win-"+i,play_state:"FINISHED",team_score:60,opponent_score:45}));
+const balance=teamProjection([...sixWins,pastUnclosed],[]);
+assert.deepEqual([balance.games,balance.wins,balance.losses,balance.unclosed],[7,6,1,1]);
+assert.equal(balance.net,null);
+assert.equal(isFinishedGame(pastUnclosed),false);
+assert.equal(teamProjection([...sixWins,{...pastUnclosed,team_score:0,opponent_score:0}],[]).games,6);
