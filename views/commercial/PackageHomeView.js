@@ -8,6 +8,7 @@ import {PackageDashboardService,PACKAGE_READ} from "../../services/commercial/Pa
 import {PACKAGE_DASHBOARD_LOCALES} from "../../locales/packageDashboardsV91.js";
 import {getPlayerValuation,setPlayerValuation} from "../PlayerValuationPreference.js";
 import {observed} from "../../domain/commercial/PackageDashboardMetrics.js";
+import {shotCourtThreePointPath} from "../../domain/analytics/ShotCourtGeometry.js";
 const labels={team:"team",players:"players",games:"games",lineups:"lineups",advanced:"advanced_stats",heatmap:"heatmap_analysis",reports:"reports",training:"player360.training.nav",comparator:"comparator",ask:"ask_ai",passport:"player_passport",nutrition:"player360.nutrition.nav",family:"family_workspace","family-advisor":"family_advisor",player360:"player360"};
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
 const requests=new WeakMap();
@@ -76,11 +77,18 @@ export async function renderPackageHome(container,route,auth,context={}){
  const counts=(values,keys)=>keys.map(k=>textrow(dict[k],format(values?.[k]))).join("");
  const goals=data=>panel("objectives",data?.objectives?textrow(dict.COMPLETED,format(data.objectives.completed)+" / "+format(data.objectives.total))+data.objectives.actions.slice(0,6).map(a=>textrow(a.title,t(a.status))).join("")+`<p class="iq-pd-note">${t("objectiveNote")}</p>`: `<p>${t("noData")}</p>`);
  const trainingAreas=data=>`<div class="iq-pd-columns">${panel("modalities",counts(data.modality,["TEAM","TECHNIFICATION","UNKNOWN"]))}${panel("focus",counts(data.focuses,["TECHNICAL","SHOOT_FINISH","TACTICAL_TEAM","GAME_5V5","PHYSICAL","RECOVERY_PREMATCH"])+textrow(dict.unknownFocus,format(data.unclassifiedFocus))+`<p class="iq-pd-note">${t("focusNote")}</p>`)}</div>`;
+ const shotPanel=shots=>{
+  if(!shots)return panel("shots",`<p>${t("noData")}</p>`);
+  const dots=shots.shots.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=100&&p.y>=0&&p.y<=100).map(p=>`<circle cx="${p.x*5}" cy="${p.y*4.7}" r="4" fill="${p.made?"#16834d":"#bf3434"}" fill-opacity=".72"/>`).join("");
+  const court=`<svg viewBox="0 0 500 470" role="img" aria-label="${t("shots")}" style="width:100%;max-height:340px"><rect x="1" y="1" width="498" height="468" fill="#f4eee6" stroke="#a99987"/><g fill="none" stroke="#716052" stroke-width="2"><path d="${shotCourtThreePointPath}"/><rect x="170" y="0" width="160" height="190"/><circle cx="250" cy="190" r="60"/><path d="M220 38H280"/><circle cx="250" cy="52" r="8"/></g>${dots}</svg>`;
+  return panel("shots",textrow(dict.shotLocated,format(shots.located)+" / "+format(shots.observed))+court+textrow(dict.shotMade,format(shots.made))+textrow(dict.shotMissed,format(shots.located-shots.made))+`<p class="iq-pd-note">${t("shotNote")}</p>`);
+ };
+ const lineupPanel=lineups=>panel("lineups",lineups===null?`<p>${t("noData")}</p>`:lineups?.length?lineups.slice(0,5).map(l=>`<div class="iq-pd-row"><span>${esc(l.names.join(" · "))}<br><small>${t("differential")}: ${format(l.differential)} · ${t("games")}: ${format(l.games)}</small></span><strong>${format(l.minutes," min")}</strong></div>`).join("")+`<p class="iq-pd-note">${t("lineupNote")}</p>`:empty());
  const renderBody=data=>{
   if(data.empty)return empty();
-  if(id==="TEAMS")return cards([stat("games",data.games),stat("wins",data.wins),stat("losses",data.losses),stat("points",data.points),stat("against",data.against),stat("ortg",data.ortg),stat("net",data.net),stat("efg",data.efg,"%")])+panel("results",chart(data.results));
+  if(id==="TEAMS")return cards([stat("games",data.games),stat("wins",data.wins),stat("losses",data.losses),stat("points",data.points),stat("against",data.against),stat("ortg",data.ortg),stat("net",data.net),stat("efg",data.efg,"%")])+`<div class="iq-pd-columns">${panel("results",chart(data.results))}${shotPanel(data.shots)}</div>`+lineupPanel(data.lineups);
   if(id==="COACHES")return cards([stat("sessions",data.sessions),stat("pending",data.pending),stat("minutes",data.minutes),stat("attendance",data.attendance,"%")])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("agenda",data.upcoming?.length?data.upcoming.slice(0,8).map(s=>textrow(s.title||"",esc(s.session_date))).join(""):empty())}</div>`+trainingAreas(data);
-  if(id==="PLAYERS")return cards([stat("games",data.games),stat("minutes",data.minutes),stat("points",data.points),stat("valuation",data.value),stat("training",data.training?.minutes),stat("evaluations",data.evaluations)])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("training",chart(data.training?.results))}</div>`+goals(data);
+  if(id==="PLAYERS")return cards([stat("games",data.games),stat("minutes",data.minutes),stat("points",data.points),stat("valuation",data.value),stat("training",data.training?.minutes),stat("evaluations",data.evaluations)])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("training",chart(data.training?.results))}</div>`+goals(data)+shotPanel(data.shots);
   return `<h2>${t("career")}</h2>`+cards([stat("games",data.career.games),stat("minutes",data.career.minutes),stat("training",data.career.training),stat("attributes",data.career.assessments)])+panel("recent",chart(data.recent))+goals(data)+`<p class="iq-pd-note">${t("recentNote")}</p>`;
  };
  function filters(data){
