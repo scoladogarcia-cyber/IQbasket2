@@ -34,9 +34,9 @@ export class PackageDashboardService {
  }
  allowed(id,scope=this.context){return Boolean(PACKAGE_READ[id]&&can(this.auth,PACKAGE_READ[id],scope));}
  activeScope(){
-  const teamId=this.context.teamId||this.store.getActiveTeamId?.();
+  const teamId=this.store.getActiveTeamId?.()||this.context.teamId;
   const season=this.store.getActiveSeasonContext?.(teamId);
-  return {teamId,teamSeasonId:season?.team_season_id??season?.teamSeasonId??this.context.teamSeasonId,
+  return {teamId,teamSeasonId:season?.team_season_id??season?.teamSeasonId??(same(teamId,this.context.teamId)?this.context.teamSeasonId:null),
    legacySeasonId:season?.legacy_season_id??season?.legacySeasonId??(season?.source!=="v3"?season?.id:null),
    teamName:this.store.getTeamById?.(teamId)?.name,seasonName:this.store.getActiveSeasonDisplayName?.(teamId)};
  }
@@ -66,12 +66,17 @@ export class PackageDashboardService {
   if(!player)return {players,empty:true,review:true};
   const games=await this.teamGames(scope,from,to);
   const stats=await this.gameRows("player_game_stats","id,game_id,player_id,minutes,points",games,player.id);
-  const performed=stats.filter(r=>observed(r.minutes)>0);
-  const missing=stats.some(r=>observed(r.minutes)===null);
+  const matching=stats.filter(r=>same(r.player_id,player.id)&&games.some(g=>same(g.id,r.game_id)&&isFinishedGame(g)));
+  const performed=matching.filter(r=>observed(r.minutes)>0);
+  const missing=matching.some(r=>observed(r.minutes)===null);
   const dates=new Map(games.map(g=>[String(g.id),g.game_date||g.date]));
-  return {players,player,review:true,scope,periodAvailable:true,seasons:[],upcoming:[],objectives:null,
+  let training=null,partial=false;
+  if(can(this.auth,Permission.VIEW_TRAINING,{...scope,playerId:player.id,playerTeamId:scope.teamId})){
+   try{training=trainingProjection(await this.sessions(scope,from,to,{playerId:player.id}),todayLocal(),player.id);}catch{partial=true;}
+  }
+  return {players,player,review:true,scope,partial,periodAvailable:true,seasons:[],upcoming:[],objectives:null,
    recent:performed.map(r=>({date:dates.get(String(r.game_id)),value:observed(r.minutes)})).sort((a,b)=>String(a.date).localeCompare(String(b.date))),
-   career:{games:missing?null:performed.length,minutes:missing?null:performed.reduce((a,r)=>a+Number(r.minutes),0),training:null,attendance:null,sessions:null}};
+   career:{games:missing?null:performed.length,minutes:missing?null:performed.reduce((a,r)=>a+Number(r.minutes),0),training:training?.minutes??null,attendance:training?.attendance??null,sessions:training?.sessions??null}};
  }
  /** Read event/stat rows only for the already authorized, completed match IDs.
   * RLS remains mandatory; no cached or synthetic fallback on failure. */
