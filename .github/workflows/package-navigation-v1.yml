@@ -2,7 +2,7 @@ name: Package Navigation V1
 on:
   pull_request:
     branches: [main]
-    paths: ["config/package-navigation.config.js","domain/commercial/**","views/commercial/**","views/LayoutView.js","index.js","locales/**","tests/package-navigation-*.mjs","tests/package-dashboard*.mjs","services/commercial/**",".github/workflows/package-navigation-v1.yml"]
+    paths: ["config/package-navigation.config.js","domain/commercial/**","views/commercial/**","views/LayoutView.js","index.js","locales/**","tests/package-navigation-*.mjs","tests/package-dashboard*.mjs","tests/individual-progress-v94.mjs","services/commercial/**",".github/workflows/package-navigation-v1.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +19,7 @@ jobs:
       - run: npm ci
       - run: node tests/package-navigation-policy.mjs
       - run: node tests/package-dashboard-metrics-v91.mjs
+      - run: node tests/individual-progress-v94.mjs
       - run: npm install --no-save --package-lock=false @playwright/test@1.55.0
       - run: npx playwright install --with-deps chromium
       - run: |

@@ -1,0 +1,9 @@
+# V94 individual progress
+Both package dashboards query a common authorized sporting-history endpoint. Global catalog season IDs group team-season records without tying the athlete to the selected active team. The latest authorized season is initially selected, and a season and team-season filter can be combined; a second full season may be compared by game/session index. Dates filter period totals, not full-season comparison. Core KPIs and chart metric picker show cumulative or per-game/session observations; comparison also includes means because seasons can have different lengths. PIR/FIBA reuse the existing valuation guard and BoxScoreCalculator. Unknown minutes or statistics propagate null; no historical values are imputed. A no-match count means no recorded participation, not evidence of absence.
+- IndividualProgressService: read adapter, validates shape.
+- IndividualProgressV94 domain: grouping, filtering, calculation, missingness and duplicate guards.
+- IndividualProgressV94View: responsive localized filter controls, chart and accessible table.
+- PackageDashboardService / PackageHomeView: common history on both routes, existing context features retained separately.
+- SQL: additive read-only private helper / public invoker wrapper. FAMILIES reuses existing relationship and profile/history/basic-stat/timeline entitlement; PLAYERS uses verified self or existing per-context passport authorization plus passport entitlement; internal global superadmin can review sports data only. No grants or subscription activation.
+- Test: two seasons, multiple teams, unknown values, zero, duplicate and unauthorized context; browser fixtures across locales and viewports.
+The earlier current-context dashboard details remain accessible separately. The new period totals include all authorized teams unless a team is selected. Full-season comparisons always include all authorized teams. No sports-table or user-profile changes.

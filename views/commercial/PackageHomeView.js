@@ -5,6 +5,8 @@ import {TranslationStore} from "../../services/TranslationStore.js";
 import {I18n} from "../../services/I18nService.js";
 import {ROUTE_PERMISSIONS} from "../../security/permissions.js";
 import {PackageDashboardService,PACKAGE_READ,dashboardDeadline} from "../../services/commercial/PackageDashboardService.js";
+import {mountIndividualProgress} from "./IndividualProgressV94View.js";
+import {INDIVIDUAL_PROGRESS_LOCALES} from "../../locales/individualProgressV94.js";
 import {PACKAGE_DASHBOARD_LOCALES} from "../../locales/packageDashboardsV91.js";
 import {getPlayerValuation,setPlayerValuation} from "../PlayerValuationPreference.js";
 import {observed} from "../../domain/commercial/PackageDashboardMetrics.js";
@@ -52,6 +54,7 @@ export async function renderPackageHome(container,route,auth,context={}){
  }
  let state={playerId:"",from:"",to:"",familySeasonId:"",coachScope:"active",field:getPlayerValuation().field};
  let seq=0, last=null, familyPage=0, familyMenuOpen=false;
+ const progressStates=new Map(),progressCopy=INDIVIDUAL_PROGRESS_LOCALES[locale]||INDIVIDUAL_PROGRESS_LOCALES.es;
  const format=(v,suffix="")=>observed(v)===null?t("noData"):esc(new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(Number(v))+suffix);
  const stat=(k,v,suffix="")=>`<article class="iq-pd-kpi"><span>${t(k)}</span><strong>${format(v,suffix)}</strong></article>`;
  const cards=items=>`<div class="iq-pd-kpis">${items.join("")}</div>`;
@@ -95,6 +98,7 @@ export async function renderPackageHome(container,route,auth,context={}){
   return (data.review?`<p class="iq-pd-note">${t("familyReview")}</p>`:"")+`<h2>${t("periodTotals")}</h2>`+cards([stat("games",data.career.games),stat("minutes",data.career.minutes),stat("training",data.career.training),stat("sessions",data.career.sessions),stat("attendance",data.career.attendance,"%")])+`<div class="iq-pd-columns">${panel("recent",chart(data.recent))}${panel("agenda",data.periodAvailable?(data.upcoming?.length?data.upcoming.map(s=>textrow(s.title||"",esc(s.session_date))).join(""):empty()):`<p>${t("noData")}</p>`)}</div>`+goals(data)+`<p class="iq-pd-note">${t(data.review?"reviewPeriod":"familyPeriodNote")}</p>`;
  };
  function filters(data){
+  if(data?.history&&["PLAYERS","FAMILIES"].includes(id))return "";
   const players=data?.players||[];
   const selected=data?.player?.player_id??data?.player?.id??state.playerId;
   const select=id!=="TEAMS"&&id!=="FAMILIES"&&!(id==="COACHES"&&state.coachScope==="mine")&&players.length?`<label>${t("player")}<select name="playerId">${id==="COACHES"?`<option value="">${t("all")}</option>`:""}${players.map(p=>{const pid=p.player_id??p.id;return `<option value="${esc(pid)}" ${String(pid)===String(selected)?"selected":""}>${esc(name(p)||dict.choosePlayer)}</option>`;}).join("")}</select></label>`:"";
@@ -103,7 +107,8 @@ export async function renderPackageHome(container,route,auth,context={}){
   return `<form class="iq-pd-filters">${coach}${select}${seasons}<label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${id==="PLAYERS"?`<label>${t("valuation")}<select name="field"><option value="pir" ${state.field==="pir"?"selected":""}>PIR</option><option value="efficiency" ${state.field==="efficiency"?"selected":""}>FIBA (EFF)</option></select></label>`:""}<button type="submit">${t("apply")}</button></form>`;
  }
  function familySelector(data){
-  if(id!=="FAMILIES"||!data?.players?.length)return "";
+  if((id!=="FAMILIES"&&!(id==="PLAYERS"&&data?.history))||!data?.players?.length)return "";
+  if(id==="PLAYERS"&&data.players.length===1)return "";
   const players=data.players,selected=String(data.player?.player_id??data.player?.id??state.playerId),pages=Math.ceil(players.length/10);
   familyPage=Math.min(Math.max(0,familyPage),pages-1);
   const choices=players.slice(familyPage*10,familyPage*10+10);
@@ -112,16 +117,21 @@ export async function renderPackageHome(container,route,auth,context={}){
  function show(data,error=false,loading=false){
   if(!current())return;
   const scope=data?.scope||service.activeScope();
-  const header=id==="FAMILIES"?[name(data?.player),data?.review?scope.teamName:data?.player?.team_name,data?.review?scope.seasonName:data?.player?.season_name]:id==="COACHES"&&state.coachScope==="mine"?[dict.mySessions]:[scope.teamName,scope.seasonName,id==="PLAYERS"?name(data?.player):""];
+  const header=data?.history?[name(data?.player)]:id==="FAMILIES"?[name(data?.player),data?.review?scope.teamName:data?.player?.team_name,data?.review?scope.seasonName:data?.player?.season_name]:id==="COACHES"&&state.coachScope==="mine"?[dict.mySessions]:[scope.teamName,scope.seasonName,id==="PLAYERS"?name(data?.player):""];
   container.innerHTML=styles+`<section class="iq-pd" data-package-dashboard="${id}"><header class="iq-pd-hero"><p>${translate(pkg.titleKey)}</p><h1>${t(id.toLowerCase())}</h1><p>${esc(header.filter(Boolean).join(" · "))}</p></header>
-  <p class="iq-pd-note">${t(id==="FAMILIES"?(data?.review?"familyReview":"familyNote"):id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${familySelector(data||last)}${filters(data||last)}
+  <p class="iq-pd-note">${data?.history?esc(data.review?dict.familyReview:progressCopy.scope):t(id==="FAMILIES"?(data?.review?"familyReview":"familyNote"):id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${familySelector(data||last)}${filters(data||last)}
   <div role="status" aria-live="polite">${loading?t(data?"loadingDetails":"loading"):error?t(error==="period"?"invalidPeriod":error==="timeout"?"loadTimedOut":"unavailable"):data?.partial?t("partial"):""}</div>
-  ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${data&&!error?renderBody(data):""}${data&&!error&&!data.review?links(data):""}</section>`;
+  ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${data&&!error?(data.history?`<div data-individual-progress></div>${!data.review&&!data.historyOnly?`<details class="iq-pd-card"><summary>${esc(progressCopy.details)} · ${esc(scope.teamName||"")} ${esc(scope.seasonName||"")}</summary>${renderBody(data)}</details>`:""}`:` ${["PLAYERS","FAMILIES"].includes(id)&&!data.empty?`<p class="iq-pd-note" role="status">${esc(progressCopy.unavailable)}</p>`:""}${renderBody(data)}`):""}${data&&!error&&!data.review?links(data):""}</section>`;
+  if(data?.history&&!error){
+   const pid=String(data.player?.player_id??data.player?.id??"");
+   if(!progressStates.has(pid))progressStates.set(pid,{});
+   mountIndividualProgress(container.querySelector("[data-individual-progress]"),data.history,{locale,field:state.field,state:progressStates.get(pid)});
+  }
   container.querySelector(".iq-pd-athletes")?.addEventListener("toggle",event=>{familyMenuOpen=event.currentTarget.open;});
   container.querySelectorAll("[data-family-page]").forEach(button=>button.addEventListener("click",()=>{familyPage+=Number(button.dataset.familyPage);familyMenuOpen=true;show(data,error,loading);}));
   container.querySelectorAll("[data-family-player]").forEach(button=>button.addEventListener("click",()=>{state={...state,playerId:button.dataset.familyPlayer,familySeasonId:""};familyMenuOpen=false;void load();}));
   container.querySelector("[data-retry-dashboard]")?.addEventListener("click",()=>void load());
-  container.querySelector("form")?.addEventListener("submit",event=>{
+  container.querySelector("form.iq-pd-filters:not([data-progress-form])")?.addEventListener("submit",event=>{
    event.preventDefault();const f=new FormData(event.currentTarget);
    const nextPlayer=String(f.get("playerId")??(id==="FAMILIES"?last?.player?.player_id??state.playerId:state.playerId));
    const oldPlayer=String(last?.player?.player_id??last?.player?.id??state.playerId);
@@ -140,7 +150,7 @@ export async function renderPackageHome(container,route,auth,context={}){
    const data=await dashboardDeadline(service.load(id,{...state,onProgress:value=>{if(n===seq&&current()){partial=value;show(value,false,true);}}}),25000);
    if(n!==seq||!current())return;
    last=data;
-   if(id==="FAMILIES"&&data.player){state.playerId=String(data.player.player_id??data.player.id);const ix=data.players.findIndex(p=>String(p.player_id??p.id)===state.playerId);if(ix>=0)familyPage=Math.floor(ix/10);}
+   if(["FAMILIES","PLAYERS"].includes(id)&&data.player){state.playerId=String(data.player.player_id??data.player.id);const ix=data.players.findIndex(p=>String(p.player_id??p.id)===state.playerId);if(ix>=0)familyPage=Math.floor(ix/10);}
    show(data);
   }catch(error){
    if(n!==seq||!current())return;
