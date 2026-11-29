@@ -856,6 +856,7 @@ export class IQBasketApp {
     if(PACKAGE_HOME_ROUTES.includes(route)) {
       const {renderPackageHome}=await import("./views/commercial/PackageHomeView.js");
       await renderPackageHome(document.getElementById(contentArea),route,this.permissionService,{...dashboardContext,verifiedPackageIds});
+      if(route==="package-players"&&this.permissionService.getAuthenticatedRole()===UserRole.JUGADOR){const {mountTrainingSelfFeedback}=await import("./views/training/TrainingSelfFeedbackV93.js"); await mountTrainingSelfFeedback(document.getElementById(contentArea),supabase,this.permissionService);}
       return;
     }
     switch (route) {
@@ -866,6 +867,7 @@ export class IQBasketApp {
         } else if (this.views.dashboard) {
           await this.views.dashboard.render(contentArea, this.teamId);
         }
+        if(this.permissionService.getAuthenticatedRole()===UserRole.JUGADOR){const {mountTrainingSelfFeedback}=await import("./views/training/TrainingSelfFeedbackV93.js"); await mountTrainingSelfFeedback(document.getElementById(contentArea),supabase,this.permissionService);}
         break;
 
       case "team":
