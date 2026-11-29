@@ -1,5 +1,7 @@
 /** Scoped read adapter for four dashboards. Existing RLS/RPCs are authoritative.
  * No writes, no unscoped fallbacks, no automatic linking of player identities. */
+import { IndividualProgressService } from "./IndividualProgressService.js";
+import { individualProgress } from "../../domain/commercial/IndividualProgressV94.js";
 import { PackageAccessService } from "./PackageAccessService.js";
 import { DataStore } from "../DataStore.js";
 import { supabase } from "../../config/database.config.js";
@@ -35,7 +37,7 @@ async function allPages(factory){
 export class PackageDashboardService {
  constructor(auth,context,{client=supabase,store=DataStore}={}){
   this.auth=auth;this.context={...context};this.client=client;this.store=store;
-  this.packageAccess=new PackageAccessService(client,auth);this.family=new FamilyWorkspaceService(client);this.passport=new PlayerPassportService(client);this.development=new DevelopmentCycleService(client);
+  this.individual=new IndividualProgressService(client);this.packageAccess=new PackageAccessService(client,auth);this.family=new FamilyWorkspaceService(client);this.passport=new PlayerPassportService(client);this.development=new DevelopmentCycleService(client);
  }
  allowed(id,scope=this.context){return Boolean(PACKAGE_READ[id]&&can(this.auth,PACKAGE_READ[id],scope));}
  activeScope(){
@@ -49,6 +51,9 @@ export class PackageDashboardService {
   if(!can(this.auth,Permission.VIEW_ROSTER,scope))return [];
   return list(this.store.getSeasonParticipantPlayers?.(scope.teamId)).filter(p=>p.id&&
    can(this.auth,Permission.VIEW_PLAYER_STATS,{...scope,playerId:p.id,playerTeamId:scope.teamId}));
+ }
+ async individualHistory(playerId,id){
+  try{return await dashboardDeadline(this.individual.load(playerId,id));}catch{return null;}
  }
  async familyPlayers(){
   if(!this.allowed("FAMILIES",{}))throw Error("DASHBOARD_DENIED");
@@ -72,6 +77,14 @@ export class PackageDashboardService {
   if(!playerId)try{const {data,error}=await dashboardDeadline(this.client.rpc("iq_v92_dashboard_preferred_player"));if(!error)preferred=data;}catch{}
   const player=players.find(p=>same(p.id,playerId||preferred))||(!playerId?players[0]:null);
   if(!player)return {players,empty:true,review:true};
+  const history=await this.individualHistory(player.id,"FAMILIES");
+  if(history){
+   const legacySeason=familySeasonId?history.seasons.find(s=>same(s.team_season_id,familySeasonId)):null;
+   if(familySeasonId&&!legacySeason)return {players,player,empty:true,review:true,seasons:history.seasons};
+   const p=individualProgress(history,{seasonId:legacySeason?.season_id||"",from,to});
+   return {players,player,review:true,scope,history,periodAvailable:false,seasons:history.seasons,upcoming:[],objectives:null,
+   recent:p.rows.map(r=>({date:r.date,value:r.minutes})),career:{games:p.games,minutes:p.totals.minutes,training:p.totals.training,attendance:p.attendance,sessions:p.sessions}};
+  }
   const contexts=await allPages(()=>this.client.from("roster_memberships").select("id,team_season_id").eq("player_id",player.id).order("id"));
   const ids=new Set(contexts.map(r=>String(r.team_season_id)));
   const seasons=list(await this.store.getAllTeamSeasonContexts?.({status:null})).filter(c=>ids.has(String(c.team_season_id??c.teamSeasonId))).map(c=>({team_season_id:c.team_season_id??c.teamSeasonId,team_name:c.team_name,season_name:c.name}));
@@ -150,13 +163,13 @@ export class PackageDashboardService {
    if(!player)return {players,empty:true,noFamilyLink:players.length===0};
    const pid=player.player_id;
    if(!await dashboardDeadline(this.packageAccess.has("FAMILIES",{},pid)).catch(()=>false))return {players,player,empty:true,unlicensed:true};
-   const [period,cycle]=await Promise.allSettled([
+   const [period,cycle,progress]=await Promise.allSettled([
     dashboardDeadline(this.family.getDashboardPeriod(pid,{teamSeasonId:familySeasonId||null,from,to})),
-    dashboardDeadline(this.family.getDevelopmentCycle(pid,familySeasonId||player.team_season_id||null))
+    dashboardDeadline(this.family.getDevelopmentCycle(pid,familySeasonId||player.team_season_id||null)),this.individualHistory(pid,"FAMILIES")
    ]);
    const p=period.status==="fulfilled"&&period.value?.allowed===true?period.value:null;
    const recent=list(p?.recent_games).map(r=>({date:String(r.date||"").slice(0,10),value:observed(r.minutes)})).sort((a,b)=>a.date.localeCompare(b.date));
-   return {players,player,partial:!p||cycle.status!=="fulfilled",recent,seasons:list(p?.seasons),periodAvailable:!!p,
+   return {players,player,history:progress.status==="fulfilled"?progress.value:null,partial:!p||cycle.status!=="fulfilled",recent,seasons:list(p?.seasons),periodAvailable:!!p,
     objectives:cycle.status==="fulfilled"?objectiveProjection(cycle.value):null,
     upcoming:list(p?.upcoming),
     career:{games:observed(p?.competition?.games),minutes:observed(p?.competition?.minutes),
@@ -210,6 +223,7 @@ export class PackageDashboardService {
    if(!selected)return {scope,players,empty:true};
    const playerScope={...scope,playerId:selected.id,playerTeamId:scope.teamId};
    if(!can(this.auth,Permission.VIEW_PLAYER_PASSPORT,playerScope)||!await this.packageAccess.has(id,scope,selected.id,{internalReview:true}))throw Error("DASHBOARD_DENIED");
+   const historyTask=this.individualHistory(selected.id,"PLAYERS");
    const snapshot=await this.passport.getSnapshot({playerId:selected.id,teamSeasonId:scope.teamSeasonId});
    if(snapshot.allowed!==true)throw Error("DASHBOARD_DENIED");
    const evaluations=list(snapshot.evaluations).filter(e=>!e.is_private&&e.share_with_player===true&&inPeriod({date:e.evaluation_date},from,to));
@@ -236,7 +250,7 @@ export class PackageDashboardService {
    if(can(this.auth,Permission.VIEW_GAMES,playerScope)){
     try{shots=shotProjection(await this.gameRows("game_events","id,game_id,player_id,action_type,points,made,coord_x,coord_y",games,selected.id),games,selected.id);}catch{partial=true;}
    }
-   return {scope,players,player:selected,...playerProjection(games,stats,selected.id,field),training,partial,evaluations:evaluations.length,objectives,shots};
+   return {scope,players,player:selected,history:await historyTask,...playerProjection(games,stats,selected.id,field),training,partial,evaluations:evaluations.length,objectives,shots};
   }
   throw Error("DASHBOARD_UNKNOWN");
  }
