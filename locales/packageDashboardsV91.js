@@ -91,7 +91,10 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "loadingDetails": "Cargando detalles adicionales…",
     "loadTimedOut": "La consulta ha tardado demasiado. Puedes reintentar sin perder datos.",
     "unclosedGames": "Partidos con cierre pendiente",
-    "unclosedNote": "El resumen incluye resultados registrados de partidos aún no cerrados. Los indicadores avanzados solo utilizan datos verificados."
+    "unclosedNote": "El resumen incluye resultados registrados de partidos aún no cerrados. Los indicadores avanzados solo utilizan datos verificados.",
+    "STRATEGIC": "Estratégica",
+    "COGNITIVE": "Cognitiva",
+    "SKILLS": "Habilidades"
   },
   "ca": {
     "teams": "Rendiment col·lectiu",
@@ -184,7 +187,10 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "loadingDetails": "Carregant detalls addicionals…",
     "loadTimedOut": "La consulta ha trigat massa. Pots tornar-ho a provar sense perdre dades.",
     "unclosedGames": "Partits amb tancament pendent",
-    "unclosedNote": "El resum inclou resultats registrats de partits encara no tancats. Els indicadors avançats només utilitzen dades verificades."
+    "unclosedNote": "El resum inclou resultats registrats de partits encara no tancats. Els indicadors avançats només utilitzen dades verificades.",
+    "STRATEGIC": "Estratègica",
+    "COGNITIVE": "Cognitiva",
+    "SKILLS": "Habilitats"
   },
   "en": {
     "teams": "Team performance",
@@ -277,7 +283,10 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "loadingDetails": "Loading additional details…",
     "loadTimedOut": "The request took too long. Retry without losing data.",
     "unclosedGames": "Matches awaiting closure",
-    "unclosedNote": "The summary includes recorded results of matches not yet closed. Advanced indicators use verified data only."
+    "unclosedNote": "The summary includes recorded results of matches not yet closed. Advanced indicators use verified data only.",
+    "STRATEGIC": "Strategic",
+    "COGNITIVE": "Cognitive",
+    "SKILLS": "Skills"
   },
   "fr": {
     "teams": "Performance collective",
@@ -370,6 +379,9 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "loadingDetails": "Chargement des détails supplémentaires…",
     "loadTimedOut": "La requête a pris trop de temps. Réessayez sans perdre de données.",
     "unclosedGames": "Matchs en attente de clôture",
-    "unclosedNote": "Le résumé comprend les résultats enregistrés des matchs non clôturés. Les indicateurs avancés utilisent uniquement les données vérifiées."
+    "unclosedNote": "Le résumé comprend les résultats enregistrés des matchs non clôturés. Les indicateurs avancés utilisent uniquement les données vérifiées.",
+    "STRATEGIC": "Stratégique",
+    "COGNITIVE": "Cognitif",
+    "SKILLS": "Habiletés"
   }
 });

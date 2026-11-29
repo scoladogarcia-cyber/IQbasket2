@@ -34,7 +34,7 @@ const classified={...session,metadata:{session_kind:"TEAM",session_kind_review:"
 const provisional={...session,id:"another",metadata:{session_kind:"TECHNIFICATION",session_kind_review:"PENDING"}};
 const modalities=trainingProjection([classified,provisional],"2026-11-29");
 assert.deepEqual(modalities.modality,{TEAM:1,TECHNIFICATION:0,UNKNOWN:1});
-assert.equal(modalities.focuses.TECHNICAL,1);assert.equal(modalities.focuses.PHYSICAL,1);assert.equal(modalities.unclassifiedFocus,1);
+assert.equal(modalities.focuses.SKILLS,1);assert.equal(modalities.focuses.PHYSICAL,1);assert.equal(modalities.unclassifiedFocus,1);
 assert.equal(objectiveProjection({allowed:false,current_cycle:{actions:[{title:"private",status:"COMPLETED"}]}}),null);
 assert.deepEqual(objectiveProjection({allowed:true,current_cycle:{actions:[{title:"A",status:"COMPLETED"},{title:"B",status:"PLANNED"},{title:"C",status:"SKIPPED"}]}}),{completed:1,total:2,actions:[{title:"A",status:"COMPLETED"},{title:"B",status:"PLANNED"}]});
 assert.equal(isFinishedGame({...game,status:"FINISHED",play_state:"LIVE"}),false);
@@ -56,3 +56,5 @@ assert.deepEqual([balance.games,balance.wins,balance.losses,balance.unclosed],[7
 assert.equal(balance.net,null);
 assert.equal(isFinishedGame(pastUnclosed),false);
 assert.equal(teamProjection([...sixWins,{...pastUnclosed,team_score:0,opponent_score:0}],[]).games,6);
+
+const unifiedAreas=trainingProjection([{...session,metadata:{v93_areas:["COGNITIVE","STRATEGIC","SKILLS"],training_focus_codes:["PHYSICAL"]}}],"2026-11-29");assert.deepEqual(unifiedAreas.focuses,{PHYSICAL:0,STRATEGIC:1,COGNITIVE:1,SKILLS:1});

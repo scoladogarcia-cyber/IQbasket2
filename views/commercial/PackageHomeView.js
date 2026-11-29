@@ -76,7 +76,7 @@ export async function renderPackageHome(container,route,auth,context={}){
  };
  const counts=(values,keys)=>keys.map(k=>textrow(dict[k],format(values?.[k]))).join("");
  const goals=data=>panel("objectives",data?.objectives?textrow(dict.COMPLETED,format(data.objectives.completed)+" / "+format(data.objectives.total))+data.objectives.actions.slice(0,6).map(a=>textrow(a.title,t(a.status))).join("")+`<p class="iq-pd-note">${t("objectiveNote")}</p>`: `<p>${t("noData")}</p>`);
- const trainingAreas=data=>`<div class="iq-pd-columns">${panel("modalities",counts(data.modality,["TEAM","TECHNIFICATION","UNKNOWN"]))}${panel("focus",counts(data.focuses,["TECHNICAL","SHOOT_FINISH","TACTICAL_TEAM","GAME_5V5","PHYSICAL","RECOVERY_PREMATCH"])+textrow(dict.unknownFocus,format(data.unclassifiedFocus))+`<p class="iq-pd-note">${t("focusNote")}</p>`)}</div>`;
+ const trainingAreas=data=>`<div class="iq-pd-columns">${panel("modalities",counts(data.modality,["TEAM","TECHNIFICATION","UNKNOWN"]))}${panel("focus",counts(data.focuses,["PHYSICAL","STRATEGIC","COGNITIVE","SKILLS"])+textrow(dict.unknownFocus,format(data.unclassifiedFocus))+`<p class="iq-pd-note">${t("focusNote")}</p>`)}</div>`;
  const shotPanel=shots=>{
   if(!shots)return panel("shots",`<p>${t("noData")}</p>`);
   const dots=shots.shots.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=100&&p.y>=0&&p.y<=100).map(p=>`<circle cx="${p.x*5}" cy="${p.y*4.7}" r="4" fill="${p.made?"#16834d":"#bf3434"}" fill-opacity=".72"/>`).join("");

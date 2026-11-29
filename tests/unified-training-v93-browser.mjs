@@ -8,7 +8,8 @@ try{
   await installBrowserNetworkStubs(page);await page.goto("http://127.0.0.1:4173/");
   await page.waitForFunction(()=>Boolean(window.iqApp));
   await page.evaluate(async()=>{
-   const {UnifiedTrainingV93View}=await import("/views/training/UnifiedTrainingV93View.js");
+   const {LazyViewRegistry}=await import("/services/LazyViewRegistry.js");
+   const {DataStore}=await import("/services/DataStore.js");
    const {mountTrainingSelfFeedback}=await import("/views/training/TrainingSelfFeedbackV93.js");
    const {TranslationStore}=await import("/services/TranslationStore.js");
    const {I18n}=await import("/services/I18nService.js");
@@ -18,9 +19,11 @@ try{
    const old={id:"old",team_season_id:"season",updated_at:"revision",session_date:"2026-11-25",title:"Old training",duration_minutes:90,notes:"Existing notes",metadata:{training_focus_codes:["TECHNICAL"]},participants:[{id:"part",player_id:"p0",updated_at:"rev2",participated_minutes:75,notes:"Existing player notes",attendance_status:"PARTIAL"}],blocks:[{id:"b",title:"Historic block",duration_minutes:20}]};
    const requests=[];let submitted=false;
    const client={rpc:async(name,params)=>{requests.push({name,params});if(name==="iq_v93_training_self_list")return {data:[{participant_id:"part",title:"Training example",date:"2026-11-25",kind:"TEAM",scores:submitted?{QUALITY:4}:{},submitted_at:submitted?"now":null}]};if(name==="iq_v93_training_self_submit"){submitted=true;return {data:true};}return {data:"new"};}};
-   const view=new UnifiedTrainingV93View(client,{can:()=>true,canPreview:()=>true});
-   view.root=host;view.teamId="team";view.teamSeasonId="season";view.sessions=[old];view.feedbackReady=new Set(["season"]);view._eligiblePlayers=()=>players;view._playerDirectory=()=>new Map(players.map(p=>[p.id,p]));view._defaultDate=()=>"2026-11-29";view._can=()=>true;view._canEditTrainingSession=()=>true;view._canForTrainingSession=()=>true;view._load=async()=>{};view.playerDirectoryService.search=async()=>({rows:players.slice(10,20),pages:3});
-   window.v93={view,host,client,requests,mountTrainingSelfFeedback};view.paint();
+   const registry=new LazyViewRegistry({supabase:client,authController:{can:()=>true,canPreview:()=>true}});
+   const view=await registry.get("training");
+   DataStore.getActiveTeamId=()=>"team";DataStore.getActiveTeamSeasonId=()=>"season";DataStore.getActiveSeasonContext=()=>({team_season_id:"season",name:"2026/2027",data_status:"ACTIVE"});DataStore.getActiveSeasonDisplayName=()=>"2026/2027";DataStore.getTeamById=()=>({name:"Test"});
+   view.root=host;view.teamId="team";view.teamSeasonId="season";view.sessions=[old];view.feedbackReady=new Set(["season"]);view._eligiblePlayers=()=>players;view._playerDirectory=()=>new Map(players.map(p=>[p.id,p]));view._defaultDate=()=>"2026-11-29";view._can=()=>true;view._canEditTrainingSession=()=>true;view._canForTrainingSession=()=>true;view._load=async()=>{view.capabilities={ready:true,training_core:true};view.externalSessions=[];view.activityTypes=[];};view.playerDirectoryService.search=async()=>({rows:players.slice(10,20),pages:3});
+   window.v93={view,host,client,requests,mountTrainingSelfFeedback};await view.render(host.id,"team");if(!host.querySelector("[data-v93-root]")||host.querySelector(".p360-training-list-item,.v54-complete-form,#p360-training-form"))throw Error("Legacy editor still active");
   });
   await page.getByRole("button",{name:"Editar",exact:true}).click();
   assert.equal(await page.locator('[data-field=title]').inputValue(),"Old training");
