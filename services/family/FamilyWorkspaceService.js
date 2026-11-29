@@ -127,6 +127,14 @@ export class FamilyWorkspaceService {
     });
   }
 
+  /** Complete, authorized period totals and participant-only agenda. No legacy aggregate fallback. */
+  getDashboardPeriod(playerId, {teamSeasonId=null,from=null,to=null}={}) {
+    requireValue(playerId, "playerId");
+    return rpc(this.supabase,"iq_v91_family_dashboard_period",{
+      p_player_id:playerId,p_team_season_id:teamSeasonId||null,p_from:from||null,p_to:to||null
+    });
+  }
+
   getPlayer360Snapshot(playerId, teamSeasonId = null) {
     requireValue(playerId, "playerId");
     return progressiveRpc(

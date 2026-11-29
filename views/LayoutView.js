@@ -177,7 +177,7 @@ export class LayoutView {
     setDrawerOpen(false);
   }
 
-  static wrap(contentHtml, activeRoute = "dashboard", userRole = "ADMIN") {
+  static wrap(contentHtml, activeRoute = "dashboard", userRole = "ADMIN", verifiedPackageIds = null) {
     const existingSidebar = document.querySelector(".sidebar-inner, .app-sidebar, #app-sidebar");
     if (existingSidebar && existingSidebar.scrollTop > 0) {
       sessionStorage.setItem("iq_sidebar_scroll", existingSidebar.scrollTop);
@@ -313,7 +313,7 @@ export class LayoutView {
       }
     ];
 
-    const packageAccess = resolvePackageNavigation({role:userRole});
+    const packageAccess = resolvePackageNavigation({role:userRole,verifiedPackageIds});
     const effectiveNavGroups = buildPackageNavigation(navGroups, packageAccess);
     const desktopNavMarkup = effectiveNavGroups.map(group => `
       ${group.packageId ? `<details class="nav-group package-nav-group" data-nav-group="${group.titleKey}" data-package-id="${group.packageId}" open><summary class="nav-group-title package-nav-summary"><span>${LayoutView.t(group.titleKey,group.defaultTitle)}</span><svg class="package-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>` : `<div class="nav-group" data-nav-group="${group.titleKey}"><span class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle).toUpperCase()}</span>`}
