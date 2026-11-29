@@ -49,6 +49,30 @@ export class PackageDashboardService {
   if(!this.allowed("FAMILIES",{}))throw Error("DASHBOARD_DENIED");
   return this.family.listPlayers();
  }
+ /** Verify the administrator against the server; preview does not impersonate a family. */
+ async canReviewFamily(){
+  if(this.auth.getAuthenticatedRole?.()!=="SUPERADMIN"||this.auth.getEffectiveRole?.({})!=="SUPERADMIN")return false;
+  try{const {data,error}=await this.client.rpc("iq_v3_is_global_superadmin");return !error&&data===true;}catch{return false;}
+ }
+ /** Query the current authorized team-season from raw rows (not zero-filled local cache). */
+ async teamGames(scope,from,to){
+  const games=await allPages(()=>this.client.from("games").select("id,team_id,team_season_id,season_id,date,game_date,status,play_state,team_score,opponent_score,our_score,opp_score,opponent").eq("team_id",scope.teamId).eq("team_season_id",scope.teamSeasonId).order("id"));
+  return scopedGames(games,scope,from,to);
+ }
+ async familyReview(scope,{playerId,from,to}){
+  if(!scope.teamId||!scope.teamSeasonId||!this.auth.canAccessTeam?.(scope.teamId)||!can(this.auth,Permission.VIEW_GAMES,scope)||!can(this.auth,Permission.VIEW_PLAYER_STATS,scope))return {players:[],empty:true,review:true};
+  const players=this.roster(scope).map(p=>({...p,player_id:p.id}));
+  const player=players.find(p=>same(p.player_id,playerId))||(!playerId?players[0]:null);
+  if(!player)return {players,empty:true,review:true};
+  const games=await this.teamGames(scope,from,to);
+  const stats=await this.gameRows("player_game_stats","id,game_id,player_id,minutes,points",games,player.id);
+  const performed=stats.filter(r=>observed(r.minutes)>0);
+  const missing=stats.some(r=>observed(r.minutes)===null);
+  const dates=new Map(games.map(g=>[String(g.id),g.game_date||g.date]));
+  return {players,player,review:true,scope,periodAvailable:true,seasons:[],upcoming:[],objectives:null,
+   recent:performed.map(r=>({date:dates.get(String(r.game_id)),value:observed(r.minutes)})).sort((a,b)=>String(a.date).localeCompare(String(b.date))),
+   career:{games:missing?null:performed.length,minutes:missing?null:performed.reduce((a,r)=>a+Number(r.minutes),0),training:null,attendance:null,sessions:null}};
+ }
  /** Read event/stat rows only for the already authorized, completed match IDs.
   * RLS remains mandatory; no cached or synthetic fallback on failure. */
  async gameRows(table,fields,games,playerId=null){
@@ -95,10 +119,15 @@ export class PackageDashboardService {
   if(from&&to&&from>to)throw Error("DASHBOARD_INVALID_PERIOD");
   if(id==="FAMILIES"){
    const players=await this.familyPlayers();
-   const player=players.find(p=>same(p.player_id,playerId))||(!playerId?players[0]:null);
-   if(!player)return {players,empty:true};
+   if(!players.length&&await this.canReviewFamily())return this.familyReview(this.activeScope(),{playerId,from,to});
+   let player=players.find(p=>same(p.player_id,playerId));
+   if(!playerId){
+    for(const p of players)if(await this.packageAccess.has("FAMILIES",{},p.player_id)){player=p;break;}
+    player=player||players[0];
+   }
+   if(!player)return {players,empty:true,noFamilyLink:players.length===0};
    const pid=player.player_id;
-   if(!await this.packageAccess.has("FAMILIES",{},pid))throw Error("DASHBOARD_DENIED");
+   if(!await this.packageAccess.has("FAMILIES",{},pid))return {players,player,empty:true,unlicensed:true};
    const [period,cycle]=await Promise.allSettled([
     this.family.getDashboardPeriod(pid,{teamSeasonId:familySeasonId||null,from,to}),
     this.family.getDevelopmentCycle(pid,familySeasonId||player.team_season_id||null)
@@ -123,16 +152,21 @@ export class PackageDashboardService {
   const games=scopedGames(this.store.getGames?.(scope.teamId),scope,from,to);
   const stats=this.store.getPlayerGameStats?.()||[];
   if(id==="TEAMS"){
-   if(!await this.packageAccess.has(id,scope,null,{internalReview:true}))throw Error("DASHBOARD_DENIED");
    if(!can(this.auth,Permission.VIEW_GAMES,scope)||!can(this.auth,Permission.VIEW_PLAYER_STATS,scope))throw Error("DASHBOARD_DENIED");
-   const projection=teamProjection(games,stats);
+   const advanced=await this.packageAccess.has(id,scope,null,{internalReview:true});
+   // Administrators may see the same basic scoreboard as General. Premium analytics stay gated.
+   if(!advanced&&!["ADMIN","SUPERADMIN"].includes(this.auth.getEffectiveRole?.(scope)))throw Error("DASHBOARD_DENIED");
+   const remoteGames=await this.teamGames(scope,from,to);
+   let remoteStats=[],statsFailed=false;
+   if(advanced)try{remoteStats=await this.gameRows("player_game_stats","*",remoteGames);}catch{statsFailed=true;}
+   const projection=teamProjection(remoteGames,remoteStats);
    const tasks=await Promise.allSettled([
-    can(this.auth,Permission.VIEW_GAMES,scope)?this.gameRows("game_events","id,game_id,player_id,action_type,points,made,coord_x,coord_y",games):Promise.resolve(null),
-    can(this.auth,Permission.VIEW_LINEUPS,scope)?this.gameRows("lineup_game_stats","id,game_id,player_ids,seconds_played,points_for,points_against",games):Promise.resolve(null)
+    advanced&&can(this.auth,Permission.VIEW_GAMES,scope)?this.gameRows("game_events","id,game_id,player_id,action_type,points,made,coord_x,coord_y",remoteGames):Promise.resolve(null),
+    advanced&&can(this.auth,Permission.VIEW_LINEUPS,scope)?this.gameRows("lineup_game_stats","id,game_id,player_ids,seconds_played,points_for,points_against",remoteGames):Promise.resolve(null)
    ]);
-   const shots=tasks[0].status==="fulfilled"&&tasks[0].value!==null?shotProjection(tasks[0].value,games):null;
+   const shots=tasks[0].status==="fulfilled"&&tasks[0].value!==null?shotProjection(tasks[0].value,remoteGames):null;
    const lineups=tasks[1].status==="fulfilled"&&tasks[1].value!==null?lineupProjection(tasks[1].value,this.roster(scope)):null;
-   return {scope,...projection,shots,lineups,partial:tasks.some(t=>t.status==="rejected")};
+   return {scope,...projection,shots,lineups,basicOnly:!advanced,partial:statsFailed||tasks.some(t=>t.status==="rejected")};
   }
   let players=this.roster(scope);
   if(id==="PLAYERS"&&this.auth.getEffectiveRole?.(scope)==="JUGADOR"){
