@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import {chromium,webkit} from "@playwright/test";
+import {installBrowserNetworkStubs} from "./browser-test-support.mjs";
+const browser=await (process.env.QA_BROWSER==="webkit"?webkit:chromium).launch({headless:true});
+try{
+ for(const width of [390,820,1280]){
+  const page=await browser.newPage({viewport:{width,height:844}});
+  await installBrowserNetworkStubs(page);await page.goto("http://127.0.0.1:4173/");
+  await page.waitForFunction(()=>Boolean(window.iqApp));
+  await page.evaluate(async()=>{
+   const {UnifiedTrainingV93View}=await import("/views/training/UnifiedTrainingV93View.js");
+   const {mountTrainingSelfFeedback}=await import("/views/training/TrainingSelfFeedbackV93.js");
+   const {TranslationStore}=await import("/services/TranslationStore.js");
+   const {I18n}=await import("/services/I18nService.js");
+   await TranslationStore.setLanguage("es");I18n.setLocale("es");
+   const host=document.createElement("div");host.id="v93-test";document.body.replaceChildren(host);
+   const players=Array.from({length:23},(_,i)=>({id:"p"+i,first_name:"Player "+i,last_name:"Test"}));
+   const old={id:"old",team_season_id:"season",updated_at:"revision",session_date:"2026-11-25",title:"Old training",duration_minutes:90,notes:"Existing notes",metadata:{training_focus_codes:["TECHNICAL"]},participants:[{id:"part",player_id:"p0",updated_at:"rev2",participated_minutes:75,notes:"Existing player notes",attendance_status:"PARTIAL"}],blocks:[{id:"b",title:"Historic block",duration_minutes:20}]};
+   const requests=[];let submitted=false;
+   const client={rpc:async(name,params)=>{requests.push({name,params});if(name==="iq_v93_training_self_list")return {data:[{participant_id:"part",title:"Training example",date:"2026-11-25",kind:"TEAM",scores:submitted?{QUALITY:4}:{},submitted_at:submitted?"now":null}]};if(name==="iq_v93_training_self_submit"){submitted=true;return {data:true};}return {data:"new"};}};
+   const view=new UnifiedTrainingV93View(client,{can:()=>true,canPreview:()=>true});
+   view.root=host;view.teamId="team";view.teamSeasonId="season";view.sessions=[old];view.feedbackReady=new Set(["season"]);view._eligiblePlayers=()=>players;view._playerDirectory=()=>new Map(players.map(p=>[p.id,p]));view._defaultDate=()=>"2026-11-29";view._can=()=>true;view._canEditTrainingSession=()=>true;view._canForTrainingSession=()=>true;view._load=async()=>{};view.playerDirectoryService.search=async()=>({rows:players.slice(10,20),pages:3});
+   window.v93={view,host,client,requests,mountTrainingSelfFeedback};view.paint();
+  });
+  await page.getByRole("button",{name:"Editar",exact:true}).click();
+  assert.equal(await page.locator('[data-field=title]').inputValue(),"Old training");
+  assert.equal(await page.locator('[data-person-field=minutes]').inputValue(),"75");
+  assert.equal(await page.locator('[data-field=notes]').inputValue(),"Existing notes");
+  assert.equal(await page.locator('[data-player]').count(),10);
+  await page.locator('[data-page="roster:1"]').click();
+  await page.locator('[data-player="p10"]').check();
+  await page.locator('[data-page="roster:-1"]').click();
+  assert.equal(await page.locator('[data-player="p0"]').isChecked(),true);
+  assert.equal(await page.locator('[data-person]').count(),2);
+  await page.locator('[data-person="p0"] summary').click();
+  await page.locator('[data-person="p0"] [data-score="SKILLS:4"]').click();
+  assert.equal(await page.locator('[data-person="p0"] [data-score="SKILLS:4"]').getAttribute("aria-pressed"),"true");
+  assert.equal(await page.locator('[data-person="p0"] [data-person-field=minutes]').count(),1);
+  await page.locator('[data-action=cancel]').click();
+  await page.locator('[data-action=new]').click();
+  await page.locator('[data-field=title]').fill("New session");
+  await page.locator('[data-field=kind]').selectOption("TEAM");
+  await page.locator('[data-field=duration]').fill("90");
+  await page.locator('[data-area="SKILLS"]').check();
+  await page.locator('[data-player="p0"]').check();
+  await page.locator('[data-person="p0"] summary').click();
+  await page.locator('[data-person="p0"] [data-person-field=minutes]').fill("60");
+  await page.locator('[data-person="p0"] [data-score="SKILLS:5"]').click();
+  await page.locator('[data-person="p0"] [data-person-field=notes]').fill("Coach note");
+  await page.locator('[data-v93-form] button[type=submit]').click();
+  await page.waitForFunction(()=>window.v93.requests.some(x=>x.name==="iq_v93_training_save"));
+  const args=await page.evaluate(()=>window.v93.requests.find(x=>x.name==="iq_v93_training_save").params);
+  assert.equal(args.p_people[0].minutes,60);assert.deepEqual(args.p_people[0].scores,{SKILLS:5});assert.equal(args.p_people[0].notes,"Coach note");
+  await page.evaluate(async()=>{const {host,client,mountTrainingSelfFeedback}=window.v93;host.replaceChildren();await mountTrainingSelfFeedback(host,client,{getAuthenticatedRole:()=>"JUGADOR"});});
+  await page.locator('[data-score="QUALITY:4"]').click();
+  await page.locator('[data-submit]').click();
+  await page.waitForFunction(()=>window.v93.requests.some(x=>x.name==="iq_v93_training_self_submit"));
+  assert.equal(await page.evaluate(()=>window.v93.requests.find(x=>x.name==="iq_v93_training_self_submit").params.p_participant_id),"part");
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  await page.close();
+ }
+}finally{await browser.close();}
+console.log("UNIFIED_TRAINING_BROWSER_OK");
