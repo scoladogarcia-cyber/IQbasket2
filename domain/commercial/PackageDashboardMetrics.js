@@ -22,19 +22,25 @@ const pirKeys=[...commonKeys,["fouls_committed","foulsCommitted","fouls","pf"],[
 export function valuation(row,field){
  const keys=field==="pir"?pirKeys:commonKeys;
  if(!keys.every(k=>get(row,k)!==null))return null;
+ if([0,2,4].some(i=>get(row,shotKeys[i])>get(row,shotKeys[i+1])))return null;
  return observed(BoxScoreCalculator.calculatePlayerBoxScore(row)[field==="pir"?"pir":"efficiency"]);
 }
 export function teamProjection(games,stats){
  const completed=rows(games).filter(final);
  const scored=completed.filter(g=>scoreFor(g)!==null&&scoreAgainst(g)!==null);
  const playerRows=selectScopedPlayerStatsV81(rows(stats),scored);
- const coverage=scored.length>0&&scored.every(g=>playerRows.some(r=>String(r.game_id??r.gameId)===String(g.id)))&&playerRows.every(r=>commonKeys.every(k=>get(r,k)!==null));
+ const coverage=scored.length>0&&scored.every(g=>{
+  const relevant=playerRows.filter(r=>String(r.game_id??r.gameId)===String(g.id));
+  // A partial acta must not yield a supposedly complete team rating.
+  return relevant.length>0&&relevant.every(r=>commonKeys.every(k=>get(r,k)!==null))&&
+   sum(relevant.map(r=>get(r,["points"])))===scoreFor(g);
+ });
  const k=StatsEngine.calculateTeamDashboardKPIs(scored,coverage?playerRows:[]);
  const completeScores=scored.length===completed.length;
  const ordered=[...scored].sort((a,b)=>dateOf(a).localeCompare(dateOf(b)));
  return {games:completed.length,wins:completeScores?k.wins:null,losses:completeScores?k.losses:null,
  points:completeScores&&scored.length?k.ppg:null,against:completeScores&&scored.length?k.oppPpg:null,
- ortg:coverage?k.ortg:null,net:coverage?k.netRtg:null,efg:coverage?k.efg:null,
+ ortg:coverage?k.ortg:null,net:null,efg:coverage?k.efg:null,
  results:ordered.map(g=>({date:dateOf(g),label:g.opponent_name??g.opponentName??g.opponent??"",value:scoreFor(g),other:scoreAgainst(g)}))};
 }
 export function playerProjection(games,stats,playerId,field){
@@ -55,9 +61,10 @@ export function trainingProjection(sessions,today,playerId=""){
  const known=participants.filter(p=>["PRESENT","PARTIAL","ABSENT","EXCUSED"].includes(p.attendance_status));
  const present=known.filter(p=>["PRESENT","PARTIAL"].includes(p.attendance_status));
  const included=s=>!playerId||rows(s.participants).some(p=>String(p.player_id)===String(playerId));
- return {sessions:completed.filter(included).length,pending:relevant.filter(s=>s.status==="PLANNED"&&dateOf(s)<=today&&included(s)).length,
+ const participated=s=>!playerId||rows(s.participants).some(p=>String(p.player_id)===String(playerId)&&["PRESENT","PARTIAL"].includes(p.attendance_status));
+ return {sessions:completed.filter(participated).length,pending:relevant.filter(s=>s.status==="PLANNED"&&dateOf(s)<=today&&included(s)).length,
  minutes:playerId?sum(present.map(p=>observed(p.participated_minutes))):sum(completed.map(s=>observed(s.duration_minutes))),
  attendance:known.length?100*present.length/known.length:null,
- results:completed.filter(included).map(s=>({date:dateOf(s),label:s.title,value:playerId?sum(rows(s.participants).filter(p=>String(p.player_id)===String(playerId)&&["PRESENT","PARTIAL"].includes(p.attendance_status)).map(p=>observed(p.participated_minutes))):observed(s.duration_minutes)})).sort((a,b)=>a.date.localeCompare(b.date)),
+ results:completed.filter(participated).map(s=>({date:dateOf(s),label:s.title,value:playerId?sum(rows(s.participants).filter(p=>String(p.player_id)===String(playerId)&&["PRESENT","PARTIAL"].includes(p.attendance_status)).map(p=>observed(p.participated_minutes))):observed(s.duration_minutes)})).sort((a,b)=>a.date.localeCompare(b.date)),
  upcoming:relevant.filter(s=>s.status==="PLANNED"&&dateOf(s)>today&&included(s)).sort((a,b)=>dateOf(a).localeCompare(dateOf(b)))};
 }
