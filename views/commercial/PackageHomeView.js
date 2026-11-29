@@ -50,7 +50,7 @@ export async function renderPackageHome(container,route,auth,context={}){
  if(!pkg||!access.ids.includes(id)||!service.allowed(id,id==="FAMILIES"?{}:context)){
   container.textContent=TranslationStore.t("packages.unavailable");return;
  }
- let state={playerId:"",from:"",to:"",field:getPlayerValuation().field};
+ let state={playerId:"",from:"",to:"",familySeasonId:"",field:getPlayerValuation().field};
  let seq=0, last=null;
  const format=(v,suffix="")=>observed(v)===null?t("noData"):esc(new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(Number(v))+suffix);
  const stat=(k,v,suffix="")=>`<article class="iq-pd-kpi"><span>${t(k)}</span><strong>${format(v,suffix)}</strong></article>`;
@@ -89,13 +89,14 @@ export async function renderPackageHome(container,route,auth,context={}){
   if(id==="TEAMS")return cards([stat("games",data.games),stat("wins",data.wins),stat("losses",data.losses),stat("points",data.points),stat("against",data.against),stat("ortg",data.ortg),stat("net",data.net),stat("efg",data.efg,"%")])+`<div class="iq-pd-columns">${panel("results",chart(data.results))}${shotPanel(data.shots)}</div>`+lineupPanel(data.lineups);
   if(id==="COACHES")return cards([stat("sessions",data.sessions),stat("pending",data.pending),stat("minutes",data.minutes),stat("attendance",data.attendance,"%")])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("agenda",data.upcoming?.length?data.upcoming.slice(0,8).map(s=>textrow(s.title||"",esc(s.session_date))).join(""):empty())}</div>`+trainingAreas(data);
   if(id==="PLAYERS")return cards([stat("games",data.games),stat("minutes",data.minutes),stat("points",data.points),stat("valuation",data.value),stat("training",data.training?.minutes),stat("evaluations",data.evaluations)])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("training",chart(data.training?.results))}</div>`+goals(data)+shotPanel(data.shots);
-  return `<h2>${t("career")}</h2>`+cards([stat("games",data.career.games),stat("minutes",data.career.minutes),stat("training",data.career.training),stat("attributes",data.career.assessments)])+panel("recent",chart(data.recent))+goals(data)+`<p class="iq-pd-note">${t("recentNote")}</p>`;
+  return `<h2>${t("periodTotals")}</h2>`+cards([stat("games",data.career.games),stat("minutes",data.career.minutes),stat("training",data.career.training),stat("sessions",data.career.sessions),stat("attendance",data.career.attendance,"%")])+`<div class="iq-pd-columns">${panel("recent",chart(data.recent))}${panel("agenda",data.periodAvailable?(data.upcoming?.length?data.upcoming.map(s=>textrow(s.title||"",esc(s.session_date))).join(""):empty()):`<p>${t("noData")}</p>`)}</div>`+goals(data)+`<p class="iq-pd-note">${t("familyPeriodNote")}</p>`;
  };
  function filters(data){
   const players=data?.players||[];
   const selected=data?.player?.player_id??data?.player?.id??state.playerId;
   const select=id!=="TEAMS"&&players.length?`<label>${t("player")}<select name="playerId">${id==="COACHES"?`<option value="">${t("all")}</option>`:""}${players.map(p=>{const pid=p.player_id??p.id;return `<option value="${esc(pid)}" ${String(pid)===String(selected)?"selected":""}>${esc(name(p)||dict.choosePlayer)}</option>`;}).join("")}</select></label>`:"";
-  return `<form class="iq-pd-filters">${select}<label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${id==="PLAYERS"?`<label>${t("valuation")}<select name="field"><option value="pir" ${state.field==="pir"?"selected":""}>PIR</option><option value="efficiency" ${state.field==="efficiency"?"selected":""}>FIBA (EFF)</option></select></label>`:""}<button type="submit">${t("apply")}</button></form>`;
+  const seasons=id==="FAMILIES"&&data?.seasons?.length?`<label>${t("season")}<select name="familySeasonId"><option value="">${t("all")}</option>${data.seasons.map(s=>`<option value="${esc(s.team_season_id)}" ${String(s.team_season_id)===state.familySeasonId?"selected":""}>${esc([s.team_name,s.season_name].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`:"";
+  return `<form class="iq-pd-filters">${select}${seasons}<label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${id==="PLAYERS"?`<label>${t("valuation")}<select name="field"><option value="pir" ${state.field==="pir"?"selected":""}>PIR</option><option value="efficiency" ${state.field==="efficiency"?"selected":""}>FIBA (EFF)</option></select></label>`:""}<button type="submit">${t("apply")}</button></form>`;
  }
  function show(data,error=false,loading=false){
   if(!current())return;
@@ -107,7 +108,9 @@ export async function renderPackageHome(container,route,auth,context={}){
   ${loading||error?"":renderBody(data)}${loading||error?"":links(data)}</section>`;
   container.querySelector("form")?.addEventListener("submit",event=>{
    event.preventDefault();const f=new FormData(event.currentTarget);
-   state={playerId:String(f.get("playerId")??state.playerId),from:String(f.get("from")||""),to:String(f.get("to")||""),field:String(f.get("field")??state.field)};
+   const nextPlayer=String(f.get("playerId")??state.playerId);
+   const oldPlayer=String(last?.player?.player_id??last?.player?.id??state.playerId);
+   state={playerId:nextPlayer,from:String(f.get("from")||""),to:String(f.get("to")||""),field:String(f.get("field")??state.field),familySeasonId:nextPlayer===oldPlayer?String(f.get("familySeasonId")||""):""};
    if(id==="PLAYERS")setPlayerValuation(state.field);
    void load();
   });
