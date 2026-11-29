@@ -1,4 +1,4 @@
-/** Complete local copy for the new read-only package dashboards. */
+/** Package dashboard copy. */
 export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
   "es": {
     "teams": "Rendimiento colectivo",
@@ -23,8 +23,8 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "ortg": "Rating ofensivo",
     "net": "Net Rating",
     "efg": "eFG %",
-    "sessions": "Sesiones validadas",
-    "pending": "Pendientes de validar",
+    "sessions": "Sesiones realizadas",
+    "pending": "Sesiones programadas pendientes",
     "minutes": "Minutos",
     "attendance": "Asistencia confirmada",
     "valuation": "Valoración",
@@ -89,7 +89,9 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "page": "Página",
     "selectedAthlete": "Jugador seleccionado",
     "loadingDetails": "Cargando detalles adicionales…",
-    "loadTimedOut": "La consulta ha tardado demasiado. Puedes reintentar sin perder datos."
+    "loadTimedOut": "La consulta ha tardado demasiado. Puedes reintentar sin perder datos.",
+    "unclosedGames": "Partidos con cierre pendiente",
+    "unclosedNote": "El resumen incluye resultados registrados de partidos aún no cerrados. Los indicadores avanzados solo utilizan datos verificados."
   },
   "ca": {
     "teams": "Rendiment col·lectiu",
@@ -114,8 +116,8 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "ortg": "Ràting ofensiu",
     "net": "Net Rating",
     "efg": "eFG %",
-    "sessions": "Sessions validades",
-    "pending": "Pendents de validar",
+    "sessions": "Sessions realitzades",
+    "pending": "Sessions programades pendents",
     "minutes": "Minuts",
     "attendance": "Assistència confirmada",
     "valuation": "Valoració",
@@ -180,7 +182,9 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "page": "Pàgina",
     "selectedAthlete": "Jugador seleccionat",
     "loadingDetails": "Carregant detalls addicionals…",
-    "loadTimedOut": "La consulta ha trigat massa. Pots tornar-ho a provar sense perdre dades."
+    "loadTimedOut": "La consulta ha trigat massa. Pots tornar-ho a provar sense perdre dades.",
+    "unclosedGames": "Partits amb tancament pendent",
+    "unclosedNote": "El resum inclou resultats registrats de partits encara no tancats. Els indicadors avançats només utilitzen dades verificades."
   },
   "en": {
     "teams": "Team performance",
@@ -205,8 +209,8 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "ortg": "Offensive Rating",
     "net": "Net Rating",
     "efg": "eFG %",
-    "sessions": "Validated sessions",
-    "pending": "Pending validation",
+    "sessions": "Completed sessions",
+    "pending": "Pending scheduled sessions",
     "minutes": "Minutes",
     "attendance": "Confirmed attendance",
     "valuation": "Rating",
@@ -271,7 +275,9 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "page": "Page",
     "selectedAthlete": "Selected player",
     "loadingDetails": "Loading additional details…",
-    "loadTimedOut": "The request took too long. Retry without losing data."
+    "loadTimedOut": "The request took too long. Retry without losing data.",
+    "unclosedGames": "Matches awaiting closure",
+    "unclosedNote": "The summary includes recorded results of matches not yet closed. Advanced indicators use verified data only."
   },
   "fr": {
     "teams": "Performance collective",
@@ -296,8 +302,8 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "ortg": "Rating offensif",
     "net": "Net Rating",
     "efg": "eFG %",
-    "sessions": "Séances validées",
-    "pending": "En attente de validation",
+    "sessions": "Séances réalisées",
+    "pending": "Séances programmées en attente",
     "minutes": "Minutes",
     "attendance": "Présence confirmée",
     "valuation": "Évaluation",
@@ -362,6 +368,8 @@ export const PACKAGE_DASHBOARD_LOCALES = Object.freeze({
     "page": "Page",
     "selectedAthlete": "Joueur sélectionné",
     "loadingDetails": "Chargement des détails supplémentaires…",
-    "loadTimedOut": "La requête a pris trop de temps. Réessayez sans perdre de données."
+    "loadTimedOut": "La requête a pris trop de temps. Réessayez sans perdre de données.",
+    "unclosedGames": "Matchs en attente de clôture",
+    "unclosedNote": "Le résumé comprend les résultats enregistrés des matchs non clôturés. Les indicateurs avancés utilisent uniquement les données vérifiées."
   }
 });
