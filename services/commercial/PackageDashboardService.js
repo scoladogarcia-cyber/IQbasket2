@@ -4,8 +4,9 @@ import { DataStore } from "../DataStore.js";
 import { supabase } from "../../config/database.config.js";
 import { Permission } from "../../security/permissions.js";
 import { FamilyWorkspaceService } from "../family/FamilyWorkspaceService.js";
+import { DevelopmentCycleService } from "../player360/DevelopmentCycleService.js";
 import { PlayerPassportService } from "../player360/PlayerPassportService.js";
-import { scopedGames,teamProjection,playerProjection,trainingProjection,inPeriod,observed } from "../../domain/commercial/PackageDashboardMetrics.js";
+import { scopedGames,teamProjection,playerProjection,trainingProjection,inPeriod,observed,objectiveProjection } from "../../domain/commercial/PackageDashboardMetrics.js";
 export const PACKAGE_READ = Object.freeze({
  TEAMS:Permission.VIEW_ADVANCED_TEAM_STATS,COACHES:Permission.VIEW_TRAINING,
  PLAYERS:Permission.VIEW_PLAYER_PASSPORT,FAMILIES:Permission.VIEW_FAMILY_WORKSPACE
@@ -28,7 +29,7 @@ async function allPages(factory){
 export class PackageDashboardService {
  constructor(auth,context,{client=supabase,store=DataStore}={}){
   this.auth=auth;this.context={...context};this.client=client;this.store=store;
-  this.family=new FamilyWorkspaceService(client);this.passport=new PlayerPassportService(client);
+  this.family=new FamilyWorkspaceService(client);this.passport=new PlayerPassportService(client);this.development=new DevelopmentCycleService(client);
  }
  allowed(id,scope=this.context){return Boolean(PACKAGE_READ[id]&&can(this.auth,PACKAGE_READ[id],scope));}
  activeScope(){
@@ -69,11 +70,11 @@ export class PackageDashboardService {
    const player=players.find(p=>same(p.player_id,playerId))||(!playerId?players[0]:null);
    if(!player)return {players,empty:true};
    const pid=player.player_id;
-   const [passport,brief]=await Promise.allSettled([this.family.getPassport(pid),this.family.getPassportBrief(pid)]);
+   const [passport,brief,cycle]=await Promise.allSettled([this.family.getPassport(pid),this.family.getPassportBrief(pid),this.family.getDevelopmentCycle(pid,player.team_season_id||null)]);
    const p=passport.status==="fulfilled"?passport.value||{}:{};
    const b=brief.status==="fulfilled"?brief.value||{}:{};
    const recent=list(p.recent_games).filter(r=>inPeriod(r,from,to)).map(r=>({date:String(r.date||"").slice(0,10),value:observed(r.minutes)})).sort((a,b)=>a.date.localeCompare(b.date));
-   return {players,player,partial:passport.status!=="fulfilled"||brief.status!=="fulfilled",recent,
+   return {players,player,partial:passport.status!=="fulfilled"||brief.status!=="fulfilled"||cycle.status!=="fulfilled",recent,objectives:cycle.status==="fulfilled"?objectiveProjection(cycle.value):null,
     career:{games:observed(p.career_totals?.games),minutes:observed(p.career_totals?.minutes),
      training:b.training_access===true?observed(b.training?.accredited_minutes):null,
      assessments:b.evaluation_access===true?observed(b.evaluation_quality?.attributes_rated):null}};
@@ -105,7 +106,14 @@ export class PackageDashboardService {
    if(can(this.auth,Permission.VIEW_TRAINING,playerScope)){
     try{training=trainingProjection(await this.sessions(scope,from,to),todayLocal(),selected.id);}catch{partial=true;}
    }
-   return {scope,players,player:selected,...playerProjection(games,stats,selected.id,field),training,partial,evaluations:evaluations.length};
+   let objectives=null;
+   if(can(this.auth,Permission.VIEW_DEVELOPMENT_CYCLE,playerScope)){
+    try{
+     const capability=await this.development.getCapabilities({teamSeasonId:scope.teamSeasonId,playerId:selected.id});
+     if(capability.can_view===true) objectives=objectiveProjection(await this.development.snapshot({teamSeasonId:scope.teamSeasonId,playerId:selected.id}));
+    }catch{partial=true;}
+   }
+   return {scope,players,player:selected,...playerProjection(games,stats,selected.id,field),training,partial,evaluations:evaluations.length,objectives};
   }
   throw Error("DASHBOARD_UNKNOWN");
  }
