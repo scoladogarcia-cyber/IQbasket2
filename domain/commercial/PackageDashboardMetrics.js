@@ -1,0 +1,63 @@
+/** Read-only dashboard projections. No persistence, identity inference or synthetic scores. */
+import { StatsEngine } from "../../engine/StatsEngine.js";
+import { BoxScoreCalculator } from "../stats/BoxScoreCalculator.js";
+import { selectScopedPlayerStatsV81 } from "../stats/StatScopeV81.js";
+export const observed = v => v !== null && v !== undefined && v !== "" && typeof v !== "boolean" && Number.isFinite(Number(v)) ? Number(v) : null;
+const get = (r,keys) => observed(keys.map(k=>r[k]).find(v=>v!==null&&v!==undefined&&v!==""));
+const rows = v=>Array.isArray(v)?v:[];
+export const dateOf = r=>String(r.date??r.game_date??r.session_date??"").slice(0,10);
+export const inPeriod = (r,from="",to="")=> (!from&&!to)||(/^\d{4}-\d{2}-\d{2}$/.test(dateOf(r))&&(!from||dateOf(r)>=from)&&(!to||dateOf(r)<=to));
+export const average = values=>values.length&&values.every(v=>v!==null)?values.reduce((a,b)=>a+b,0)/values.length:null;
+export const sum = values=>values.length&&values.every(v=>v!==null)?values.reduce((a,b)=>a+b,0):null;
+export const scoreFor = g=>get(g,["team_score","teamScore","our_score"]);
+export const scoreAgainst = g=>get(g,["opponent_score","opponentScore","opp_score"]);
+const final = g=>["COMPLETED","FINISHED","CLOSED","FINALIZADO","FINAL"].includes(String(g.status||"").toUpperCase());
+export function scopedGames(games,scope,from,to){
+ return rows(games).filter(g=>String(g.team_id??g.teamId??"")===String(scope.teamId)&&
+ (g.team_season_id??g.teamSeasonId ? String(g.team_season_id??g.teamSeasonId)===String(scope.teamSeasonId) : !!scope.legacySeasonId&&String(g.season_id??g.seasonId??"")===String(scope.legacySeasonId))&&inPeriod(g,from,to));
+}
+const shotKeys=[["fg2_made","fg2Made","points_2_made"],["fg2_attempted","fg2Attempted","points_2_attempted"],["fg3_made","fg3Made","points_3_made"],["fg3_attempted","fg3Attempted","points_3_attempted"],["ft_made","ftMade","free_throws_made"],["ft_attempted","ftAttempted","free_throws_attempted"]];
+const commonKeys=[...shotKeys,["off_reb","offReb","rebounds_offensive"],["def_reb","defReb","rebounds_defensive"],["assists","ast"],["steals","stl"],["blocks_made","blocksMade","blocks","blk"],["turnovers","tov"]];
+const pirKeys=[...commonKeys,["fouls_committed","foulsCommitted","fouls","pf"],["fouls_drawn","foulsDrawn","fouls_received","fd"],["blocks_received","blocksReceived","ba"]];
+export function valuation(row,field){
+ const keys=field==="pir"?pirKeys:commonKeys;
+ if(!keys.every(k=>get(row,k)!==null))return null;
+ return observed(BoxScoreCalculator.calculatePlayerBoxScore(row)[field==="pir"?"pir":"efficiency"]);
+}
+export function teamProjection(games,stats){
+ const completed=rows(games).filter(final);
+ const scored=completed.filter(g=>scoreFor(g)!==null&&scoreAgainst(g)!==null);
+ const playerRows=selectScopedPlayerStatsV81(rows(stats),scored);
+ const coverage=scored.length>0&&scored.every(g=>playerRows.some(r=>String(r.game_id??r.gameId)===String(g.id)))&&playerRows.every(r=>commonKeys.every(k=>get(r,k)!==null));
+ const k=StatsEngine.calculateTeamDashboardKPIs(scored,coverage?playerRows:[]);
+ const completeScores=scored.length===completed.length;
+ const ordered=[...scored].sort((a,b)=>dateOf(a).localeCompare(dateOf(b)));
+ return {games:completed.length,wins:completeScores?k.wins:null,losses:completeScores?k.losses:null,
+ points:completeScores&&scored.length?k.ppg:null,against:completeScores&&scored.length?k.oppPpg:null,
+ ortg:coverage?k.ortg:null,net:coverage?k.netRtg:null,efg:coverage?k.efg:null,
+ results:ordered.map(g=>({date:dateOf(g),label:g.opponent_name??g.opponentName??g.opponent??"",value:scoreFor(g),other:scoreAgainst(g)}))};
+}
+export function playerProjection(games,stats,playerId,field){
+ const played=rows(games).filter(final);
+ const selected=selectScopedPlayerStatsV81(rows(stats),played).filter(r=>String(r.player_id??r.playerId)===String(playerId));
+ const active=selected.filter(r=>get(r,["minutes","minutesPlayed"])>0);
+ const map=new Map(played.map(g=>[String(g.id),g]));
+ const values=active.map(r=>valuation(r,field));
+ return {games:selected.some(r=>get(r,["minutes","minutesPlayed"])===null)?null:active.length,
+ minutes:sum(active.map(r=>get(r,["minutes","minutesPlayed"]))),value:average(values),
+ points:average(active.map(r=>get(r,["points"]))),
+ results:active.map((r,i)=>({date:dateOf(map.get(String(r.game_id??r.gameId))),value:values[i]})).sort((a,b)=>a.date.localeCompare(b.date))};
+}
+export function trainingProjection(sessions,today,playerId=""){
+ const relevant=rows(sessions).filter(s=>!["ARCHIVED","CANCELLED"].includes(s.status));
+ const completed=relevant.filter(s=>s.status==="COMPLETED"&&dateOf(s)<=today);
+ const participants=completed.flatMap(s=>rows(s.participants)).filter(p=>!playerId||String(p.player_id)===String(playerId));
+ const known=participants.filter(p=>["PRESENT","PARTIAL","ABSENT","EXCUSED"].includes(p.attendance_status));
+ const present=known.filter(p=>["PRESENT","PARTIAL"].includes(p.attendance_status));
+ const included=s=>!playerId||rows(s.participants).some(p=>String(p.player_id)===String(playerId));
+ return {sessions:completed.filter(included).length,pending:relevant.filter(s=>s.status==="PLANNED"&&dateOf(s)<=today&&included(s)).length,
+ minutes:playerId?sum(present.map(p=>observed(p.participated_minutes))):sum(completed.map(s=>observed(s.duration_minutes))),
+ attendance:known.length?100*present.length/known.length:null,
+ results:completed.filter(included).map(s=>({date:dateOf(s),label:s.title,value:playerId?sum(rows(s.participants).filter(p=>String(p.player_id)===String(playerId)&&["PRESENT","PARTIAL"].includes(p.attendance_status)).map(p=>observed(p.participated_minutes))):observed(s.duration_minutes)})).sort((a,b)=>a.date.localeCompare(b.date)),
+ upcoming:relevant.filter(s=>s.status==="PLANNED"&&dateOf(s)>today&&included(s)).sort((a,b)=>dateOf(a).localeCompare(dateOf(b)))};
+}
