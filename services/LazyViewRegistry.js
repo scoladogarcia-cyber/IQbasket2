@@ -59,8 +59,8 @@ const SINGLETON_LOADERS = Object.freeze({
     return new FamilyAdvisorAccessView(supabase, authController);
   },
   training: async ({ supabase, authController }) => {
-    const { TrainingCompleteEditV54View } = await import("../views/training/TrainingCompleteEditV54View.js");
-    return new TrainingCompleteEditV54View(supabase, authController);
+    const { UnifiedTrainingV93View } = await import("../views/training/UnifiedTrainingV93View.js");
+    return new UnifiedTrainingV93View(supabase, authController);
   },
   nutrition: async ({ supabase, authController }) => {
     const { NutritionView } = await import("../views/NutritionView.js");
