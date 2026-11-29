@@ -59,8 +59,9 @@ export async function renderPackageHome(container,route,auth,context={}){
  const empty=()=>`<p class="iq-pd-note">${t("empty")}</p>`;
  const chart=rows=>{
   if(!rows?.length)return empty();
-  const max=Math.max(1,...rows.flatMap(r=>[Math.abs(observed(r.value)??0),Math.abs(observed(r.other)??0)]));
-  return `<div class="iq-pd-chart">${rows.slice(-12).map(r=>`<div>${textrow([r.date,r.label].filter(Boolean).join(" · "),format(r.value)+(r.other!==undefined?" / "+format(r.other):""))}${[r.value,...(r.other!==undefined?[r.other]:[])].map(v=>observed(v)===null?"":`<div class="iq-pd-track" aria-hidden="true"><div class="iq-pd-fill" ${Number(v)<0?"data-negative":""} style="width:${Math.min(100,Math.abs(Number(v))/max*100)}%"></div></div>`).join("")}</div>`).join("")}</div>`;
+  const visible=rows.slice(-12);
+  const max=Math.max(1,...visible.flatMap(r=>[Math.abs(observed(r.value)??0),Math.abs(observed(r.other)??0)]));
+  return `<div class="iq-pd-chart">${visible.map(r=>`<div>${textrow([r.date,r.label].filter(Boolean).join(" · "),format(r.value)+(r.other!==undefined?" / "+format(r.other):""))}${[r.value,...(r.other!==undefined?[r.other]:[])].map(v=>observed(v)===null?"":`<div class="iq-pd-track" aria-hidden="true"><div class="iq-pd-fill" ${Number(v)<0?"data-negative":""} style="width:${Math.min(100,Math.abs(Number(v))/max*100)}%"></div></div>`).join("")}</div>`).join("")}</div>`;
  };
  const links=(data)=>{
   // Family links never fall back to a roster or other player. Use only scoped family routes.
@@ -72,12 +73,15 @@ export async function renderPackageHome(container,route,auth,context={}){
     return `<a href="#/${esc(target)}">${translate(labels[k])}</a>`;
   }).join("")}</div>`);
  };
+ const counts=(values,keys)=>keys.map(k=>textrow(dict[k],format(values?.[k]))).join("");
+ const goals=data=>panel("objectives",data?.objectives?textrow(dict.COMPLETED,format(data.objectives.completed)+" / "+format(data.objectives.total))+data.objectives.actions.slice(0,6).map(a=>textrow(a.title,t(a.status))).join("")+`<p class="iq-pd-note">${t("objectiveNote")}</p>`: `<p>${t("noData")}</p>`);
+ const trainingAreas=data=>`<div class="iq-pd-columns">${panel("modalities",counts(data.modality,["TEAM","TECHNIFICATION","UNKNOWN"]))}${panel("focus",counts(data.focuses,["TECHNICAL","SHOOT_FINISH","TACTICAL_TEAM","GAME_5V5","PHYSICAL","RECOVERY_PREMATCH"])+textrow(dict.unknownFocus,format(data.unclassifiedFocus))+`<p class="iq-pd-note">${t("focusNote")}</p>`)}</div>`;
  const renderBody=data=>{
   if(data.empty)return empty();
   if(id==="TEAMS")return cards([stat("games",data.games),stat("wins",data.wins),stat("losses",data.losses),stat("points",data.points),stat("against",data.against),stat("ortg",data.ortg),stat("net",data.net),stat("efg",data.efg,"%")])+panel("results",chart(data.results));
-  if(id==="COACHES")return cards([stat("sessions",data.sessions),stat("pending",data.pending),stat("minutes",data.minutes),stat("attendance",data.attendance,"%")])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("agenda",data.upcoming?.length?data.upcoming.slice(0,8).map(s=>textrow(s.title||"",esc(s.session_date))).join(""):empty())}</div>`;
-  if(id==="PLAYERS")return cards([stat("games",data.games),stat("minutes",data.minutes),stat("points",data.points),stat("valuation",data.value),stat("training",data.training?.minutes),stat("evaluations",data.evaluations)])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("training",chart(data.training?.results))}</div>`;
-  return `<h2>${t("career")}</h2>`+cards([stat("games",data.career.games),stat("minutes",data.career.minutes),stat("training",data.career.training),stat("attributes",data.career.assessments)])+panel("recent",chart(data.recent))+`<p class="iq-pd-note">${t("recentNote")}</p>`;
+  if(id==="COACHES")return cards([stat("sessions",data.sessions),stat("pending",data.pending),stat("minutes",data.minutes),stat("attendance",data.attendance,"%")])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("agenda",data.upcoming?.length?data.upcoming.slice(0,8).map(s=>textrow(s.title||"",esc(s.session_date))).join(""):empty())}</div>`+trainingAreas(data);
+  if(id==="PLAYERS")return cards([stat("games",data.games),stat("minutes",data.minutes),stat("points",data.points),stat("valuation",data.value),stat("training",data.training?.minutes),stat("evaluations",data.evaluations)])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("training",chart(data.training?.results))}</div>`+goals(data);
+  return `<h2>${t("career")}</h2>`+cards([stat("games",data.career.games),stat("minutes",data.career.minutes),stat("training",data.career.training),stat("attributes",data.career.assessments)])+panel("recent",chart(data.recent))+goals(data)+`<p class="iq-pd-note">${t("recentNote")}</p>`;
  };
  function filters(data){
   const players=data?.players||[];
