@@ -8,22 +8,30 @@ export function resolvePackageNavigation({role,verifiedPackageIds=null}={}){
  return {mode:"LICENSED",ids:[...new Set(verifiedPackageIds.filter(id=>known.has(id)))]};
 }
 export function buildPackageNavigation(groups,access){
- if(access.mode==="LEGACY")return groups;
  const available=new Map(groups.flatMap(g=>g.items).map(i=>[i.key,i]));
+ // General navigation is independent of commercial products and legacy role layout.
+ // Move links, never recreate them: the original permission and route metadata survive.
+ const generalKey="navigation.groups.general";
+ const generalKeys=["dashboard",...TEAM_DATA_NAV_KEYS,"approvals","business"];
+ if(access.mode==="LEGACY"){
+  const original=groups.find(g=>g.titleKey===generalKey);
+  const items=[...new Set([...generalKeys,...(original?.items||[]).map(i=>i.key)])].map(key=>available.get(key)).filter(Boolean);
+  const used=new Set(items.map(i=>i.key));
+  return [{titleKey:generalKey,defaultTitle:"General",...original,items},
+   ...groups.filter(g=>g.titleKey!==generalKey).map(g=>({...g,items:g.items.filter(i=>!used.has(i.key))}))].filter(g=>g.items.length);
+ }
  const selected=PACKAGE_NAVIGATION.filter(p=>access.ids.includes(p.id));
  const counts=new Map();
  for(const p of selected)for(const key of p.routes)counts.set(key,(counts.get(key)||0)+1);
  const used=new Set();
  const take=key=>{if(used.has(key)||!available.has(key))return [];used.add(key);return [available.get(key)];};
  const shared=[...available.keys()].filter(key=>counts.get(key)>1);
- const general={titleKey:"navigation.groups.general",defaultTitle:"General",items:["dashboard","approvals","business"].flatMap(take)};
+ const general={titleKey:"navigation.groups.general",defaultTitle:"General",items:generalKeys.flatMap(take)};
  const account={titleKey:"navigation.groups.account",defaultTitle:"Account",items:COMMON_NAV_KEYS.flatMap(take)};
- // Team identity, roster and matches have a stable location independent of overlap.
- const teamKeys=TEAM_DATA_NAV_KEYS.filter(key=>access.mode==="ADMIN"||selected.some(p=>p.routes.includes(key)));
  const training=selected.some(p=>p.routes.includes(TRAINING_NAV_KEY))
    ? {titleKey:"player360.training.nav",defaultTitle:"Training",items:take(TRAINING_NAV_KEY)}
    : {items:[]};
- const common={titleKey:"packages.common",defaultTitle:"Team data",items:[...new Set([...teamKeys,...shared])].flatMap(take)};
+ const common={titleKey:"packages.common",defaultTitle:"Team data",items:shared.flatMap(take)};
  const modules=selected.map(p=>({packageId:p.id,titleKey:p.titleKey,defaultTitle:p.id,items:[
  {key:p.home,route:p.home,labelKey:"packages.home",fallback:"Overview",svg:'<rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M3 10h18M10 10v11"></path>'},
  ...p.routes.flatMap(take)]}));

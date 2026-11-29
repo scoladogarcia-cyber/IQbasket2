@@ -7,16 +7,16 @@ try{
   const page=await browser.newPage({viewport:{width,height:844}});
   await installBrowserNetworkStubs(page);await page.goto("http://127.0.0.1:4173/");
   await page.waitForFunction(()=>Boolean(window.iqApp));
-  for(const role of ["ADMIN","SUPERADMIN","ENTRENADOR"]){
+  for(const role of ["ADMIN","SUPERADMIN","ENTRENADOR","JUGADOR","FAMILIA_TUTOR","INVITADO"]){
    const state=await page.evaluate(async role=>{
     const {LayoutView}=await import("/views/LayoutView.js");
     const {TranslationStore}=await import("/services/TranslationStore.js");await TranslationStore.setLanguage("es");
     document.getElementById("app").innerHTML=LayoutView.wrap("","dashboard",role);LayoutView.bindMobileDrawerEvents();
     if(innerWidth<768)document.querySelector("#btn-mobile-more-toggle").click();
     const host=document.querySelector(innerWidth<768?"#mobile-more-drawer":"#app-sidebar");
-    return {ids:[...host.querySelectorAll("[data-package-id]")].map(e=>e.dataset.packageId),reports:host.querySelectorAll('a[href="#/reports"]').length,teamData:/datos del equipo/i.test(host.textContent),logout:!!host.querySelector('[data-session-action="logout"]'),overflow:document.documentElement.scrollWidth>innerWidth+1};
+    return {ids:[...host.querySelectorAll("[data-package-id]")].map(e=>e.dataset.packageId),reports:host.querySelectorAll('a[href="#/reports"]').length,teamData:/datos del equipo/i.test(host.textContent),general:["team","players","games"].map(key=>({key,total:host.querySelectorAll(`[data-route-key="${key}"]`).length,group:host.querySelector(`[data-route-key="${key}"]`)?.closest("[data-nav-group]")?.dataset.navGroup})),logout:!!host.querySelector('[data-session-action="logout"]'),overflow:document.documentElement.scrollWidth>innerWidth+1};
    },role);
-   assert.equal(state.ids.length,role==="ENTRENADOR"?0:4);assert.equal(state.reports,1);if(role!=="ENTRENADOR")assert.ok(state.teamData);assert.ok(state.logout);assert.equal(state.overflow,false);
+   assert.equal(state.ids.length,["ADMIN","SUPERADMIN"].includes(role)?4:0);assert.equal(state.reports,1);if(["ADMIN","SUPERADMIN"].includes(role))assert.ok(state.teamData);for(const item of state.general){assert.equal(item.total,1,item.key);assert.equal(item.group,"navigation.groups.general",item.key);}assert.ok(state.logout);assert.equal(state.overflow,false);
   }
   await page.close();
  }
