@@ -841,7 +841,7 @@ export class IQBasketApp {
 
     if(PACKAGE_HOME_ROUTES.includes(route)) {
       const {renderPackageHome}=await import("./views/commercial/PackageHomeView.js");
-      renderPackageHome(document.getElementById(contentArea),route,this.permissionService,{teamId:this.teamId,teamSeasonId:DataStore.getActiveTeamSeasonId?.()});
+      await renderPackageHome(document.getElementById(contentArea),route,this.permissionService,{teamId:this.teamId,teamSeasonId:DataStore.getActiveTeamSeasonId?.()});
       return;
     }
     switch (route) {
