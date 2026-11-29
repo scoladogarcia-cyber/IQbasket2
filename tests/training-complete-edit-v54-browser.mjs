@@ -156,6 +156,8 @@ try {
   await page.locator('.p360-edit-session').click();
   const historyForm=page.locator('.v54-complete-form');
   assert.equal(await historyForm.locator('.v54-date').getAttribute('min'),null);
+  await historyForm.locator('.v57-edit-add-player > summary').click();
+  await page.waitForFunction(()=>window.__v54SearchSeasons?.includes('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'));
   assert.equal(await page.evaluate(()=>window.__v54SearchSeasons.includes('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')),true);
   await historyForm.locator('.v54-title').fill('Entrenamiento histórico corregido');
   await historyForm.locator('button[type="submit"]').click();

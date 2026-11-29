@@ -573,9 +573,10 @@ export class TrainingView {
 
     const roster=this._eligiblePlayers(date).map(p=>({...p,player_id:p.id,is_current_roster:true}));
     const rosterIds=new Set(roster.map(p=>String(p.player_id)));
+    for(const row of roster)this.trainingSelectedIdentities.set(String(row.player_id),row);
     const directory=state||{rows:[],page:1,pages:0,total:0};
     for(const row of directory.rows||[])this.trainingSelectedIdentities.set(String(row.player_id||row.id),row);
-    const selectedGuests=[...this.trainingPlayerSelection].filter(id=>!rosterIds.has(id)).map(id=>this.trainingSelectedIdentities.get(id)||{player_id:id,name:"Jugador · "+id.slice(0,8)});
+    const selectedGuests=[...this.trainingPlayerSelection].filter(id=>!rosterIds.has(id)).map(id=>({...this.trainingSelectedIdentities.get(id),player_id:id,is_current_roster:false,is_current_team:false}));
     const visibleGuestIds=new Set(selectedGuests.map(p=>String(p.player_id||p.id)));
     const page = directory.page || 1;
     const pages = directory.pages || 0;
