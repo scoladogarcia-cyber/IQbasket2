@@ -19,10 +19,12 @@ try {
    const auth={getEffectiveRole:()=>"ADMIN",getAuthenticatedRole:()=>"ADMIN",getCurrentUser:()=>({id:"coach"}),can:()=>true,canPreview:()=>true,canAccessTeam:()=>true};
    // Real adapter with deterministic RLS-shaped fixture. No remote calls or writes.
    const calls=[]; let familyLinks=[p], allowAdvanced=true, superadmin=false;
-   const client={from:(table)=>{const q={select:()=>q,eq:()=>q,order:()=>q,gte:()=>q,lte:()=>q,range:async()=>({data:table==="games"?[{id:"g",team_id:"team",team_season_id:"season",game_date:"2026-11-01",play_state:"FINISHED",status:"Finalizado",team_score:0,opponent_score:12}]:[{training_session_id:"s",session_date:"2026-11-01",session_status:"COMPLETED",attendance_status:"PRESENT",participated_minutes:30,duration_minutes:60,accredited_minutes:30}],error:null})};return q;},rpc:async(name,params)=>{
+   const directory=[p,...Array.from({length:24},(_,i)=>({id:"p"+(i+2),first_name:"Player "+(i+2),last_name:"Test"}))];
+   const client={from:(table)=>{const q={select:()=>q,eq:()=>q,in:()=>q,order:()=>q,gte:()=>q,lte:()=>q,range:async()=>({data:table==="players"?directory:table==="roster_memberships"?[{id:"m1",team_season_id:"season"}]:table==="player_game_stats"?[{id:"st1",game_id:"g",player_id:"p1",minutes:30}]:table==="games"?[{id:"g",team_id:"team",team_season_id:"season",game_date:"2026-11-01",play_state:"FINISHED",status:"Finalizado",team_score:0,opponent_score:12}]:[{training_session_id:"s",session_date:"2026-11-01",session_status:"COMPLETED",attendance_status:"PRESENT",participated_minutes:30,duration_minutes:60,accredited_minutes:30}],error:null})};return q;},rpc:async(name,params)=>{
     calls.push({name,params});
     if(name==="iq_v32_family_list_players")return {data:familyLinks};
     if(name==="iq_v3_is_global_superadmin")return {data:superadmin};
+    if(name==="iq_v92_dashboard_preferred_player")return {data:"p1"};
     if(name==="iq_saas_entitlement_check")return {data:{allowed:params?.p_subject_id==="p1"||(params?.p_subject_id==="team"&&allowAdvanced)}};
     if(params?.p_player_id!=="p1")throw Error("unexpected identity");
     if(name==="iq_v91_family_dashboard_period")return {data:{allowed:true,seasons:[{team_season_id:"season",team_name:"Test team",season_name:"2026/27"}],competition:{games:4,minutes:50},training:{sessions:2,accredited_minutes:30,attendance_pct:100},recent_games:[{date:"2026-11-01",minutes:0}],upcoming:[{session_date:"2026-12-01",title:"Test session"}]}};
@@ -68,11 +70,11 @@ try {
     const review=await original.call(fixture,"FAMILIES",{});
     const rejectedReview=await original.call(fixture,"FAMILIES",{playerId:"other"});
     fixture.auth=savedAuth;superadmin=false;
-    return {result,blocked,rejected,periodCall,coachMinutes:coach.minutes,located:team.shots?.located,playerMinutes:player.training?.minutes,teamGames:team.games,basic:basic.basicOnly&&basic.games===1&&basic.shots===null,unlinked:unlinked.noFamilyLink,review:review.review===true&&review.player?.player_id==="p1"&&review.objectives===null,rejectedReview:rejectedReview.empty===true};
+    return {result,blocked,rejected,periodCall,coachMinutes:coach.minutes,located:team.shots?.located,playerMinutes:player.training?.minutes,teamGames:team.games,basic:basic.basicOnly&&basic.games===1&&basic.shots===null,unlinked:unlinked.noFamilyLink,review:review.review===true&&review.player?.player_id==="p1"&&review.objectives===null&&review.players.length===25,rejectedReview:rejectedReview.empty===true};
    }finally{PackageDashboardService.prototype.load=original;PackageDashboardService.prototype.activeScope=originalScope;}
   });
   for(const row of result.result){assert.equal(row.title,row.expected);assert.ok(row.kpis>=4,JSON.stringify(row));assert.equal(row.overflow,false);assert.equal(row.unsafe,false);assert.equal(row.text,false);}
-  assert.equal(result.blocked,true);assert.equal(result.rejected,true);assert.equal(result.coachMinutes,60);assert.equal(result.located,1);assert.equal(result.playerMinutes,30);assert.equal(result.teamGames,1);assert.equal(result.basic,true);assert.equal(result.unlinked,true);assert.equal(result.review,true);assert.equal(result.rejectedReview,true);assert.deepEqual(result.periodCall.params,{p_player_id:"p1",p_team_season_id:"season",p_from:"2026-10-01",p_to:"2026-11-30"});
+  assert.equal(result.blocked,true);assert.equal(result.rejected,true);assert.equal(result.coachMinutes,60);assert.equal(result.located,1);assert.equal(result.playerMinutes,30);assert.equal(result.teamGames,1);assert.equal(result.basic,true,"basic team");assert.equal(result.unlinked,true,"unlinked family");assert.equal(result.review,true,"global superadmin directory and preferred athlete");assert.equal(result.rejectedReview,true,"unknown athlete");assert.deepEqual(result.periodCall.params,{p_player_id:"p1",p_team_season_id:"season",p_from:"2026-10-01",p_to:"2026-11-30"});
   await page.close();
  }
 }finally{await browser.close();}
