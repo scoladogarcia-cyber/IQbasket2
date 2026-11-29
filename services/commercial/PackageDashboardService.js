@@ -134,7 +134,12 @@ export class PackageDashboardService {
    const lineups=tasks[1].status==="fulfilled"&&tasks[1].value!==null?lineupProjection(tasks[1].value,this.roster(scope)):null;
    return {scope,...projection,shots,lineups,partial:tasks.some(t=>t.status==="rejected")};
   }
-  const players=this.roster(scope);
+  let players=this.roster(scope);
+  if(id==="PLAYERS"&&this.auth.getEffectiveRole?.(scope)==="JUGADOR"){
+   const identity=this.auth.getCurrentUser?.();
+   const ownId=identity?.playerId||identity?.linkedPlayerIds?.[0];
+   players=ownId?players.filter(p=>same(p.id,ownId)):[];
+  }
   if(id==="COACHES"){
    if(!await this.packageAccess.has(id,scope,null,{internalReview:true}))throw Error("DASHBOARD_DENIED");
    if(playerId&&!players.some(p=>same(p.id,playerId)))throw Error("DASHBOARD_DENIED");
@@ -149,9 +154,17 @@ export class PackageDashboardService {
    if(snapshot.allowed!==true)throw Error("DASHBOARD_DENIED");
    const evaluations=list(snapshot.evaluations).filter(e=>!e.is_private&&e.share_with_player===true&&inPeriod({date:e.evaluation_date},from,to));
    let training=null,partial=false;
-   if(can(this.auth,Permission.VIEW_TRAINING,playerScope)){
-    try{training=trainingProjection(await this.sessions(scope,from,to,{playerId:selected.id}),todayLocal(),selected.id);}catch{partial=true;}
-   }
+   // The passport's RLS-protected evidence view is scoped to one player and
+   // season. Self-service does not require permission to read team participants.
+   try{
+    const evidence=await allPages(()=>{
+     let q=this.client.from("iq_passport_training_minutes_v68").select("training_session_id,session_date,session_status,attendance_status,participated_minutes,duration_minutes,accredited_minutes").eq("player_id",selected.id).eq("authorization_context_id",scope.teamSeasonId).order("training_session_id");
+     if(from)q=q.gte("session_date",from);if(to)q=q.lte("session_date",to);return q;
+    });
+    const performed=evidence.filter(r=>r.session_status==="COMPLETED"&&String(r.session_date)<=todayLocal()&&["PRESENT","PARTIAL"].includes(r.attendance_status));
+    const results=performed.map(r=>({date:r.session_date,value:observed(r.participated_minutes)===null||observed(r.duration_minutes)===null?null:observed(r.accredited_minutes)})).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    training={minutes:results.length&&results.every(r=>r.value!==null)?results.reduce((sum,r)=>sum+r.value,0):null,results};
+   }catch{partial=true;}
    let objectives=null;
    if(can(this.auth,Permission.VIEW_DEVELOPMENT_CYCLE,playerScope)){
     try{
