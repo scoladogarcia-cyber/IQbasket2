@@ -74,21 +74,25 @@ export class PackageDashboardService {
   }
   return sessions.map(s=>({...s,participants:participants.get(String(s.id))||[]}));
  }
- async load(id,{playerId="",from="",to="",field="pir"}={}){
+ async load(id,{playerId="",from="",to="",field="pir",familySeasonId=""}={}){
   if(from&&to&&from>to)throw Error("DASHBOARD_INVALID_PERIOD");
   if(id==="FAMILIES"){
    const players=await this.familyPlayers();
    const player=players.find(p=>same(p.player_id,playerId))||(!playerId?players[0]:null);
    if(!player)return {players,empty:true};
    const pid=player.player_id;
-   const [passport,brief,cycle]=await Promise.allSettled([this.family.getPassport(pid),this.family.getPassportBrief(pid),this.family.getDevelopmentCycle(pid,player.team_season_id||null)]);
-   const p=passport.status==="fulfilled"?passport.value||{}:{};
-   const b=brief.status==="fulfilled"?brief.value||{}:{};
-   const recent=list(p.recent_games).filter(r=>inPeriod(r,from,to)).map(r=>({date:String(r.date||"").slice(0,10),value:observed(r.minutes)})).sort((a,b)=>a.date.localeCompare(b.date));
-   return {players,player,partial:passport.status!=="fulfilled"||brief.status!=="fulfilled"||cycle.status!=="fulfilled",recent,objectives:cycle.status==="fulfilled"?objectiveProjection(cycle.value):null,
-    career:{games:observed(p.career_totals?.games),minutes:observed(p.career_totals?.minutes),
-     training:b.training_access===true?observed(b.training?.accredited_minutes):null,
-     assessments:b.evaluation_access===true?observed(b.evaluation_quality?.attributes_rated):null}};
+   const [period,cycle]=await Promise.allSettled([
+    this.family.getDashboardPeriod(pid,{teamSeasonId:familySeasonId||null,from,to}),
+    this.family.getDevelopmentCycle(pid,familySeasonId||player.team_season_id||null)
+   ]);
+   const p=period.status==="fulfilled"&&period.value?.allowed===true?period.value:null;
+   const recent=list(p?.recent_games).map(r=>({date:String(r.date||"").slice(0,10),value:observed(r.minutes)})).sort((a,b)=>a.date.localeCompare(b.date));
+   return {players,player,partial:!p||cycle.status!=="fulfilled",recent,seasons:list(p?.seasons),periodAvailable:!!p,
+    objectives:cycle.status==="fulfilled"?objectiveProjection(cycle.value):null,
+    upcoming:list(p?.upcoming),
+    career:{games:observed(p?.competition?.games),minutes:observed(p?.competition?.minutes),
+     training:observed(p?.training?.accredited_minutes),attendance:observed(p?.training?.attendance_pct),
+     sessions:observed(p?.training?.sessions)}};
   }
   const scope=this.activeScope();
   if(!scope.teamId||!scope.teamSeasonId||!this.auth.canAccessTeam?.(scope.teamId)||!this.allowed(id,scope))throw Error("DASHBOARD_DENIED");
