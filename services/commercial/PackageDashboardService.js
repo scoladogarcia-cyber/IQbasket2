@@ -16,10 +16,15 @@ const list=v=>Array.isArray(v)?v:[];
 const same=(a,b)=>!!a&&!!b&&String(a)===String(b);
 const can=(auth,p,c)=>auth.can?.(p,c)===true&&auth.canPreview?.(p,c)===true;
 const todayLocal=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
+/** A failed/slow network operation must never leave the dashboard loading forever. */
+export function dashboardDeadline(promise,ms=8000){
+ let timer;
+ return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("DASHBOARD_TIMEOUT")),ms);})]).finally(()=>clearTimeout(timer));
+}
 async function allPages(factory){
  const pageSize=200, result=[];
  for(let offset=0;offset<20000;offset+=pageSize){
-  const {data,error}=await factory().range(offset,offset+pageSize-1);
+  const {data,error}=await dashboardDeadline(factory().range(offset,offset+pageSize-1));
   if(error)throw error;
   if(!Array.isArray(data))throw Error("DASHBOARD_INVALID_DATA");
   result.push(...data);
@@ -52,29 +57,41 @@ export class PackageDashboardService {
  /** Verify the administrator against the server; preview does not impersonate a family. */
  async canReviewFamily(){
   if(this.auth.getAuthenticatedRole?.()!=="SUPERADMIN"||this.auth.getEffectiveRole?.({})!=="SUPERADMIN")return false;
-  try{const {data,error}=await this.client.rpc("iq_v3_is_global_superadmin");return !error&&data===true;}catch{return false;}
+  try{const {data,error}=await dashboardDeadline(this.client.rpc("iq_v3_is_global_superadmin"));return !error&&data===true;}catch{return false;}
  }
  /** Query the current authorized team-season from raw rows (not zero-filled local cache). */
  async teamGames(scope,from,to){
   const games=await allPages(()=>this.client.from("games").select("id,team_id,team_season_id,season_id,date,game_date,status,play_state,team_score,opponent_score,our_score,opp_score,opponent").eq("team_id",scope.teamId).eq("team_season_id",scope.teamSeasonId).order("id"));
   return scopedGames(games,scope,from,to);
  }
- async familyReview(scope,{playerId,from,to}){
-  if(!scope.teamId||!scope.teamSeasonId||!this.auth.canAccessTeam?.(scope.teamId)||!can(this.auth,Permission.VIEW_GAMES,scope)||!can(this.auth,Permission.VIEW_PLAYER_STATS,scope))return {players:[],empty:true,review:true};
-  const players=this.roster(scope).map(p=>({...p,player_id:p.id}));
-  const player=players.find(p=>same(p.player_id,playerId))||(!playerId?players[0]:null);
+ /** Global directory only after backend-confirmed superadmin; RLS remains active.
+  * Preference is server-owned, never a public hardcoded player identity. */
+ async familyReview(scope,{playerId,from,to,familySeasonId}){
+  const players=(await allPages(()=>this.client.from("players").select("id,first_name,last_name").order("id"))).map(p=>({...p,player_id:p.id})).sort((a,b)=>[a.last_name,a.first_name].join(" ").localeCompare([b.last_name,b.first_name].join(" ")));
+  let preferred=null;
+  if(!playerId)try{const {data,error}=await dashboardDeadline(this.client.rpc("iq_v92_dashboard_preferred_player"));if(!error)preferred=data;}catch{}
+  const player=players.find(p=>same(p.id,playerId||preferred))||(!playerId?players[0]:null);
   if(!player)return {players,empty:true,review:true};
-  const games=await this.teamGames(scope,from,to);
-  const stats=await this.gameRows("player_game_stats","id,game_id,player_id,minutes,points",games,player.id);
-  const matching=stats.filter(r=>same(r.player_id,player.id)&&games.some(g=>same(g.id,r.game_id)&&isFinishedGame(g)));
-  const performed=matching.filter(r=>observed(r.minutes)>0);
-  const missing=matching.some(r=>observed(r.minutes)===null);
+  const contexts=await allPages(()=>this.client.from("roster_memberships").select("id,team_season_id").eq("player_id",player.id).order("id"));
+  const ids=new Set(contexts.map(r=>String(r.team_season_id)));
+  const seasons=list(await this.store.getAllTeamSeasonContexts?.({status:null})).filter(c=>ids.has(String(c.team_season_id??c.teamSeasonId))).map(c=>({team_season_id:c.team_season_id??c.teamSeasonId,team_name:c.team_name,season_name:c.name}));
+  if(familySeasonId&&!ids.has(String(familySeasonId)))return {players,player,empty:true,review:true,seasons};
+  const stats=await allPages(()=>this.client.from("player_game_stats").select("id,game_id,player_id,minutes").eq("player_id",player.id).order("id"));
+  const gameIds=[...new Set(stats.filter(r=>same(r.player_id,player.id)).map(r=>r.game_id).filter(Boolean))];
+  let games=[];
+  for(let i=0;i<gameIds.length;i+=100)games.push(...await allPages(()=>this.client.from("games").select("id,team_id,team_season_id,date,game_date,status,play_state").in("id",gameIds.slice(i,i+100)).order("id")));
+  games=games.filter(g=>isFinishedGame(g)&&inPeriod(g,from,to)&&(!familySeasonId||same(g.team_season_id,familySeasonId)));
+  const matching=stats.filter(r=>same(r.player_id,player.id)&&games.some(g=>same(g.id,r.game_id)));
+  const performed=matching.filter(r=>observed(r.minutes)>0),missing=matching.some(r=>observed(r.minutes)===null);
   const dates=new Map(games.map(g=>[String(g.id),g.game_date||g.date]));
   let training=null,partial=false;
-  if(can(this.auth,Permission.VIEW_TRAINING,{...scope,playerId:player.id,playerTeamId:scope.teamId})){
-   try{training=trainingProjection(await this.sessions(scope,from,to,{playerId:player.id}),todayLocal(),player.id);}catch{partial=true;}
-  }
-  return {players,player,review:true,scope,partial,periodAvailable:true,seasons:[],upcoming:[],objectives:null,
+  try{
+   const evidence=await allPages(()=>{let q=this.client.from("iq_passport_training_minutes_v68").select("training_session_id,session_date,session_status,attendance_status,participated_minutes,duration_minutes,accredited_minutes").eq("player_id",player.id).order("training_session_id");if(familySeasonId)q=q.eq("authorization_context_id",familySeasonId);if(from)q=q.gte("session_date",from);if(to)q=q.lte("session_date",to);return q;});
+   const done=evidence.filter(r=>r.session_status==="COMPLETED"&&String(r.session_date)<=todayLocal());
+   const known=done.filter(r=>["PRESENT","PARTIAL","ABSENT","EXCUSED"].includes(r.attendance_status)),present=known.filter(r=>["PRESENT","PARTIAL"].includes(r.attendance_status));
+   training={minutes:present.some(r=>observed(r.participated_minutes)===null||observed(r.duration_minutes)===null||observed(r.accredited_minutes)===null)?null:present.reduce((a,r)=>a+Number(r.accredited_minutes),0),sessions:present.length,attendance:known.length?100*present.length/known.length:null};
+  }catch{partial=true;}
+  return {players,player,review:true,partial,periodAvailable:false,seasons,upcoming:[],objectives:null,
    recent:performed.map(r=>({date:dates.get(String(r.game_id)),value:observed(r.minutes)})).sort((a,b)=>String(a.date).localeCompare(String(b.date))),
    career:{games:missing?null:performed.length,minutes:missing?null:performed.reduce((a,r)=>a+Number(r.minutes),0),training:training?.minutes??null,attendance:training?.attendance??null,sessions:training?.sessions??null}};
  }
@@ -120,22 +137,22 @@ export class PackageDashboardService {
   if(completed.some(c=>c.status==="rejected"))throw Error("DASHBOARD_INCOMPLETE_SCOPE");
   return [...new Map(completed.flatMap(c=>c.value).map(s=>[String(s.id),s])).values()];
  }
- async load(id,{playerId="",from="",to="",field="pir",familySeasonId="",coachScope="active"}={}){
+ async load(id,{playerId="",from="",to="",field="pir",familySeasonId="",coachScope="active",onProgress=()=>{}}={}){
   if(from&&to&&from>to)throw Error("DASHBOARD_INVALID_PERIOD");
   if(id==="FAMILIES"){
-   const players=await this.familyPlayers();
-   if(!players.length&&await this.canReviewFamily())return this.familyReview(this.activeScope(),{playerId,from,to});
+   if(await this.canReviewFamily())return this.familyReview(this.activeScope(),{playerId,from,to,familySeasonId});
+   const players=await dashboardDeadline(this.familyPlayers());
    let player=players.find(p=>same(p.player_id,playerId));
    if(!playerId){
-    for(const p of players)if(await this.packageAccess.has("FAMILIES",{},p.player_id)){player=p;break;}
+    for(const p of players)if(await dashboardDeadline(this.packageAccess.has("FAMILIES",{},p.player_id)).catch(()=>false)){player=p;break;}
     player=player||players[0];
    }
    if(!player)return {players,empty:true,noFamilyLink:players.length===0};
    const pid=player.player_id;
-   if(!await this.packageAccess.has("FAMILIES",{},pid))return {players,player,empty:true,unlicensed:true};
+   if(!await dashboardDeadline(this.packageAccess.has("FAMILIES",{},pid)).catch(()=>false))return {players,player,empty:true,unlicensed:true};
    const [period,cycle]=await Promise.allSettled([
-    this.family.getDashboardPeriod(pid,{teamSeasonId:familySeasonId||null,from,to}),
-    this.family.getDevelopmentCycle(pid,familySeasonId||player.team_season_id||null)
+    dashboardDeadline(this.family.getDashboardPeriod(pid,{teamSeasonId:familySeasonId||null,from,to})),
+    dashboardDeadline(this.family.getDevelopmentCycle(pid,familySeasonId||player.team_season_id||null))
    ]);
    const p=period.status==="fulfilled"&&period.value?.allowed===true?period.value:null;
    const recent=list(p?.recent_games).map(r=>({date:String(r.date||"").slice(0,10),value:observed(r.minutes)})).sort((a,b)=>a.date.localeCompare(b.date));
@@ -158,16 +175,20 @@ export class PackageDashboardService {
   const stats=this.store.getPlayerGameStats?.()||[];
   if(id==="TEAMS"){
    if(!can(this.auth,Permission.VIEW_GAMES,scope)||!can(this.auth,Permission.VIEW_PLAYER_STATS,scope))throw Error("DASHBOARD_DENIED");
-   const advanced=await this.packageAccess.has(id,scope,null,{internalReview:true});
+   const advancedCheck=dashboardDeadline(this.packageAccess.has(id,scope,null,{internalReview:true})).catch(()=>false);
+   const admin=["ADMIN","SUPERADMIN"].includes(this.auth.getEffectiveRole?.(scope));
+   const remoteGames=await this.teamGames(scope,from,to);
+   if(admin)onProgress({scope,...teamProjection(remoteGames,[]),shots:null,lineups:null,partial:true});
+   const advanced=await advancedCheck;
    // Administrators may see the same basic scoreboard as General. Premium analytics stay gated.
    if(!advanced&&!["ADMIN","SUPERADMIN"].includes(this.auth.getEffectiveRole?.(scope)))throw Error("DASHBOARD_DENIED");
-   const remoteGames=await this.teamGames(scope,from,to);
    let remoteStats=[],statsFailed=false;
-   if(advanced)try{remoteStats=await this.gameRows("player_game_stats","*",remoteGames);}catch{statsFailed=true;}
-   const projection=teamProjection(remoteGames,remoteStats);
+   if(advanced)try{remoteStats=await dashboardDeadline(this.gameRows("player_game_stats","*",remoteGames));}catch{statsFailed=true;}
+   let projection;try{projection=teamProjection(remoteGames,remoteStats);}catch{statsFailed=true;projection=teamProjection(remoteGames,[]);}
+   onProgress({scope,...projection,shots:null,lineups:null,basicOnly:!advanced,partial:true});
    const tasks=await Promise.allSettled([
-    advanced&&can(this.auth,Permission.VIEW_GAMES,scope)?this.gameRows("game_events","id,game_id,player_id,action_type,points,made,coord_x,coord_y",remoteGames):Promise.resolve(null),
-    advanced&&can(this.auth,Permission.VIEW_LINEUPS,scope)?this.gameRows("lineup_game_stats","id,game_id,player_ids,seconds_played,points_for,points_against",remoteGames):Promise.resolve(null)
+    advanced&&can(this.auth,Permission.VIEW_GAMES,scope)?dashboardDeadline(this.gameRows("game_events","id,game_id,player_id,action_type,points,made,coord_x,coord_y",remoteGames)):Promise.resolve(null),
+    advanced&&can(this.auth,Permission.VIEW_LINEUPS,scope)?dashboardDeadline(this.gameRows("lineup_game_stats","id,game_id,player_ids,seconds_played,points_for,points_against",remoteGames)):Promise.resolve(null)
    ]);
    const shots=tasks[0].status==="fulfilled"&&tasks[0].value!==null?shotProjection(tasks[0].value,remoteGames):null;
    const lineups=tasks[1].status==="fulfilled"&&tasks[1].value!==null?lineupProjection(tasks[1].value,this.roster(scope)):null;
