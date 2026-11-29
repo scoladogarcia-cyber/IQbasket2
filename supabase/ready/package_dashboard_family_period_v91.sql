@@ -132,4 +132,41 @@ begin
  end;
 end
 $verify$;
+
+-- Existing linked identities are used only for transactional authorization checks.
+-- No profiles, grants, subscriptions or sporting rows are changed.
+do $authorized_smoke$
+declare x record; snapshot jsonb; v_expected bigint;
+begin
+ for x in select distinct user_id,player_id from public.player360_subject_relationships
+   where status='ACTIVE' and valid_from<=now() and (valid_until is null or valid_until>now())
+     and relationship_type in ('SELF','GUARDIAN')
+ loop
+  perform set_config('request.jwt.claim.sub',x.user_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',x.user_id,'role','authenticated')::text,true);
+  if public.iq_account_is_active() and coalesce((public.iq_saas_entitlement_check('PLAYER',x.player_id,null,'PLAYER_PROFILE',1)->>'allowed')::boolean,false) then
+   snapshot:=public.iq_v91_family_dashboard_period(x.player_id,null,null,null);
+   if snapshot->>'allowed' is distinct from 'true' then raise exception 'FAMILY_DASHBOARD_AUTHORIZED_CHECK_FAILED'; end if;
+   if jsonb_typeof(snapshot->'competition')='object' and snapshot#>>'{competition,games}' is not null then
+    select count(*) into v_expected from public.player_game_stats pgs join public.games g on g.id=pgs.game_id
+     where pgs.player_id=x.player_id and upper(coalesce(g.play_state,''))='FINISHED' and pgs.minutes>0;
+    if (snapshot#>>'{competition,games}')::bigint is distinct from v_expected then raise exception 'FAMILY_DASHBOARD_TOTAL_CHECK_FAILED'; end if;
+   end if;
+   begin
+    perform public.iq_v91_family_dashboard_period(x.player_id,'00000000-0000-0000-0000-000000000000'::uuid,null,null);
+    raise exception 'FAMILY_DASHBOARD_WRONG_SEASON_CHECK_FAILED';
+   exception when insufficient_privilege then null;
+   end;
+   begin
+    perform public.iq_v91_family_dashboard_period('00000000-0000-0000-0000-000000000000'::uuid,null,null,null);
+    raise exception 'FAMILY_DASHBOARD_WRONG_PLAYER_CHECK_FAILED';
+   exception when insufficient_privilege then null;
+   end;
+  end if;
+ end loop;
+ perform set_config('request.jwt.claim.sub','',true);
+ perform set_config('request.jwt.claims','{}',true);
+end
+$authorized_smoke$;
+
 commit;
