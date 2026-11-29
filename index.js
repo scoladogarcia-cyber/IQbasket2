@@ -695,6 +695,16 @@ export class IQBasketApp {
     }
   }
 
+  /** Never persist inferred package licenses; resolve from the current authenticated resource. */
+  async verifiedDashboardPackages(context) {
+    const role=this.permissionService.getEffectiveRole(context);
+    if(["ADMIN","SUPERADMIN"].includes(role))return null; // internal navigation; data gate is independent
+    try {
+      const {PackageAccessService}=await import("./services/commercial/PackageAccessService.js");
+      return await new PackageAccessService(supabase,this.permissionService).verifiedIds(context,DataStore);
+    } catch { return []; }
+  }
+
   async parseHashRoute() {
     const rawHash = window.location.hash.replace("#/", "").trim();
     if (!rawHash) {
@@ -732,19 +742,20 @@ export class IQBasketApp {
       gameId: routeGameId
     };
     if (PACKAGE_HOME_ROUTES.includes(targetRoute) && this.isAuthenticated) {
-      const access=resolvePackageNavigation({role:this.permissionService.getEffectiveRole(routeContext)});
+      const access=resolvePackageNavigation({role:this.permissionService.getEffectiveRole(routeContext),verifiedPackageIds:await this.verifiedDashboardPackages(routeContext)});
       if(!access.ids.includes(targetRoute.slice("package-".length).toUpperCase())) {
         window.location.hash="#/dashboard"; this.currentRoute="dashboard"; this.routeParams={}; return;
       }
     }
     if (requiredPermission && this.isAuthenticated) {
-      let canNavigate = this.permissionService.canPreview(requiredPermission, routeContext);
+      const navigationScope=targetRoute==="package-families"?{}:routeContext;
+      let canNavigate = this.permissionService.canPreview(requiredPermission, navigationScope);
 
       // Una sesion larga puede conservar un alcance anterior a una invitacion,
       // asignacion o cambio de temporada. Revalidamos una vez antes de denegar.
       if (!canNavigate) {
         await this.refreshAuthenticatedAuthorizationContext({ reason: `route:${targetRoute}` });
-        canNavigate = this.permissionService.canPreview(requiredPermission, routeContext);
+        canNavigate = this.permissionService.canPreview(requiredPermission, navigationScope);
       }
 
       if (!canNavigate) {
@@ -826,10 +837,13 @@ export class IQBasketApp {
       teamSeasonId: DataStore.getActiveTeamSeasonId?.() || null
     });
 
+    const dashboardContext={teamId:this.teamId,teamSeasonId:DataStore.getActiveTeamSeasonId?.()};
+    const verifiedPackageIds=await this.verifiedDashboardPackages(dashboardContext);
     appContainer.innerHTML = LayoutView.wrap(
-      `<div id="dashboard-content-area"></div>`, 
-      this.currentRoute, 
-      this.userRole
+      `<div id="dashboard-content-area"></div>`,
+      this.currentRoute,
+      this.userRole,
+      verifiedPackageIds
     );
 
     LayoutView.bindMobileDrawerEvents();
@@ -841,7 +855,7 @@ export class IQBasketApp {
 
     if(PACKAGE_HOME_ROUTES.includes(route)) {
       const {renderPackageHome}=await import("./views/commercial/PackageHomeView.js");
-      await renderPackageHome(document.getElementById(contentArea),route,this.permissionService,{teamId:this.teamId,teamSeasonId:DataStore.getActiveTeamSeasonId?.()});
+      await renderPackageHome(document.getElementById(contentArea),route,this.permissionService,{...dashboardContext,verifiedPackageIds});
       return;
     }
     switch (route) {
