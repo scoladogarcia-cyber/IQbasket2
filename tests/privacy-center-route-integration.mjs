@@ -37,7 +37,8 @@ assert.match(
   /canViewPrivacy\s*=\s*hasRolePermission\(Permission\.VIEW_PRIVACY_AUTHORIZATIONS\)/,
   "El shell debe ocultar el Centro de Privacidad a roles sin permiso."
 );
-assert.match(layout, /data-route-key=["']privacy["']/, "Debe existir acceso móvil contextual a privacidad.");
+assert.match(layout, /canViewPrivacy\s*\?\s*\[\{ key: "privacy"/, "Debe existir acceso contextual a privacidad.");
+assert.match(layout, /data-route-key="\$\{item.key\}"/, "El drawer usa la navegación contextual.");
 assert.match(layout, /key:\s*["']privacy["']/, "Debe existir acceso desktop contextual a privacidad.");
 assert.match(layout, /return\s+["']privacy["']/, "Layout debe normalizar la ruta de privacidad.");
 
