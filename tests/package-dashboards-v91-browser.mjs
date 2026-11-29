@@ -27,6 +27,7 @@ try {
     if(name==="iq_v92_dashboard_preferred_player")return {data:"p1"};
     if(name==="iq_saas_entitlement_check")return {data:{allowed:params?.p_subject_id==="p1"||(params?.p_subject_id==="team"&&allowAdvanced)}};
     if(params?.p_player_id!=="p1")throw Error("unexpected identity");
+    if(name==="iq_v94_individual_progress")return {data:{allowed:true,seasons:[{season_id:"old-global",team_season_id:"old",season_name:"2025/26",season_start:"2025-09-01",team_name:"Previous team",game_access:true,training_access:true},{season_id:"current-global",team_season_id:"season",season_name:"2026/27",season_start:"2026-09-01",team_name:"Test team",game_access:true,training_access:true}],games:[{game_id:"old-g",season_id:"old-global",date:"2025-11-01",minutes:20,points:4,off_reb:1,def_reb:2},{game_id:"g",season_id:"current-global",date:"2026-11-01",minutes:30,points:6,off_reb:1,def_reb:4}],training:[{training_session_id:"tr",season_id:"current-global",date:"2026-11-01",attendance_status:"PRESENT",minutes:30}]}};
     if(name==="iq_v91_family_dashboard_period")return {data:{allowed:true,seasons:[{team_season_id:"season",team_name:"Test team",season_name:"2026/27"}],competition:{games:4,minutes:50},training:{sessions:2,accredited_minutes:30,attendance_pct:100},recent_games:[{date:"2026-11-01",minutes:0}],upcoming:[{session_date:"2026-12-01",title:"Test session"}]}};
     if(name==="iq_v16_family_development_cycle")return {data:{allowed:true,current_cycle:{actions:[{title:"Shared goal",status:"COMPLETED"}]}}};
     if(name==="iq_v16_development_cycle_capabilities")return {data:{can_view:true}};
@@ -48,6 +49,17 @@ try {
      await TranslationStore.setLanguage(locale);I18n.setLocale(locale);
      for(const id of ["TEAMS","COACHES","PLAYERS","FAMILIES"]){
       await renderPackageHome(host,"package-"+id.toLowerCase(),auth,scope);
+      if(id==="FAMILIES"||id==="PLAYERS"){
+       const season=host.querySelector("[data-progress-form] [name=seasonId]");
+       if(!season||season.value!=="current-global"||season.options.length!==3)throw Error("V94 season selector missing");
+       if(!host.querySelector("[data-individual-progress]").textContent.includes("30"))throw Error("V94 season totals missing");
+       season.value="old-global";season.dispatchEvent(new Event("change",{bubbles:true}));
+       if(!host.querySelector("[data-individual-progress]").textContent.includes("20"))throw Error("V94 historical season filter missing");
+       const compare=host.querySelector("[name=compareId]");compare.value="current-global";compare.dispatchEvent(new Event("change",{bubbles:true}));
+       if(host.querySelectorAll(".iq-progress svg circle").length<2)throw Error("V94 comparison chart missing");
+       const metric=host.querySelector("[data-progress-metric]");metric.value="rebounds";metric.dispatchEvent(new Event("change",{bubbles:true}));
+       if(!host.querySelector(".iq-progress svg"))throw Error("V94 rebounds chart missing");
+      }
       result.push({id,locale,title:host.querySelector("h1")?.textContent,expected:PACKAGE_DASHBOARD_LOCALES[locale][id.toLowerCase()],kpis:host.querySelectorAll(".iq-pd-kpi").length,overflow:document.documentElement.scrollWidth>innerWidth+1,unsafe:!!host.querySelector("img"),text:host.textContent.includes(PACKAGE_DASHBOARD_LOCALES[locale].unavailable)});
      }
     }
