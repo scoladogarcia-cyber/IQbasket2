@@ -6,7 +6,7 @@ import { Permission } from "../../security/permissions.js";
 import { FamilyWorkspaceService } from "../family/FamilyWorkspaceService.js";
 import { DevelopmentCycleService } from "../player360/DevelopmentCycleService.js";
 import { PlayerPassportService } from "../player360/PlayerPassportService.js";
-import { scopedGames,teamProjection,playerProjection,trainingProjection,inPeriod,observed,objectiveProjection } from "../../domain/commercial/PackageDashboardMetrics.js";
+import { scopedGames,teamProjection,playerProjection,trainingProjection,inPeriod,observed,objectiveProjection,isFinishedGame,shotProjection,lineupProjection } from "../../domain/commercial/PackageDashboardMetrics.js";
 export const PACKAGE_READ = Object.freeze({
  TEAMS:Permission.VIEW_ADVANCED_TEAM_STATS,COACHES:Permission.VIEW_TRAINING,
  PLAYERS:Permission.VIEW_PLAYER_PASSPORT,FAMILIES:Permission.VIEW_FAMILY_WORKSPACE
@@ -48,6 +48,17 @@ export class PackageDashboardService {
   if(!this.allowed("FAMILIES",{}))throw Error("DASHBOARD_DENIED");
   return this.family.listPlayers();
  }
+ /** Read event/stat rows only for the already authorized, completed match IDs.
+  * RLS remains mandatory; no cached or synthetic fallback on failure. */
+ async gameRows(table,fields,games,playerId=null){
+  const ids=games.filter(isFinishedGame).map(g=>g.id);
+  const result=[];
+  for(let i=0;i<ids.length;i+=100){
+   const batch=ids.slice(i,i+100);
+   result.push(...await allPages(()=>{let q=this.client.from(table).select(fields).in("game_id",batch);if(playerId)q=q.eq("player_id",playerId);return q.order("id");}));
+  }
+  return result;
+ }
  async sessions(scope,from,to){
   if(!scope.teamSeasonId||!can(this.auth,Permission.VIEW_TRAINING,scope))throw Error("DASHBOARD_DENIED");
   const sessions=await allPages(()=>{
@@ -87,7 +98,14 @@ export class PackageDashboardService {
   const stats=this.store.getPlayerGameStats?.()||[];
   if(id==="TEAMS"){
    if(!can(this.auth,Permission.VIEW_GAMES,scope)||!can(this.auth,Permission.VIEW_PLAYER_STATS,scope))throw Error("DASHBOARD_DENIED");
-   return {scope,...teamProjection(games,stats)};
+   const projection=teamProjection(games,stats);
+   const tasks=await Promise.allSettled([
+    can(this.auth,Permission.VIEW_GAMES,scope)?this.gameRows("game_events","id,game_id,player_id,action_type,points,made,coord_x,coord_y",games):Promise.resolve(null),
+    can(this.auth,Permission.VIEW_LINEUPS,scope)?this.gameRows("lineup_game_stats","id,game_id,player_ids,seconds_played,points_for,points_against",games):Promise.resolve(null)
+   ]);
+   const shots=tasks[0].status==="fulfilled"&&tasks[0].value!==null?shotProjection(tasks[0].value,games):null;
+   const lineups=tasks[1].status==="fulfilled"&&tasks[1].value!==null?lineupProjection(tasks[1].value,this.roster(scope)):null;
+   return {scope,...projection,shots,lineups,partial:tasks.some(t=>t.status==="rejected")};
   }
   const players=this.roster(scope);
   if(id==="COACHES"){
@@ -110,10 +128,14 @@ export class PackageDashboardService {
    if(can(this.auth,Permission.VIEW_DEVELOPMENT_CYCLE,playerScope)){
     try{
      const capability=await this.development.getCapabilities({teamSeasonId:scope.teamSeasonId,playerId:selected.id});
-     if(capability.can_view===true) objectives=objectiveProjection(await this.development.snapshot({teamSeasonId:scope.teamSeasonId,playerId:selected.id}));
+     if(capability.can_view===true) objectives=objectiveProjection({...await this.development.snapshot({teamSeasonId:scope.teamSeasonId,playerId:selected.id}),allowed:true});
     }catch{partial=true;}
    }
-   return {scope,players,player:selected,...playerProjection(games,stats,selected.id,field),training,partial,evaluations:evaluations.length,objectives};
+   let shots=null;
+   if(can(this.auth,Permission.VIEW_GAMES,playerScope)){
+    try{shots=shotProjection(await this.gameRows("game_events","id,game_id,player_id,action_type,points,made,coord_x,coord_y",games,selected.id),games,selected.id);}catch{partial=true;}
+   }
+   return {scope,players,player:selected,...playerProjection(games,stats,selected.id,field),training,partial,evaluations:evaluations.length,objectives,shots};
   }
   throw Error("DASHBOARD_UNKNOWN");
  }
