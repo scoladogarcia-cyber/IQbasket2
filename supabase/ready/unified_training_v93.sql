@@ -105,6 +105,7 @@ begin
   update public.training_sessions set session_date=p_date,title=trim(p_title),duration_minutes=p_duration,notes=p_notes,metadata=meta,
    start_time=case when p_duration is distinct from s.duration_minutes then null else s.start_time end,
    end_time=case when p_duration is distinct from s.duration_minutes then null else s.end_time end,
+   status=case when s.status='PLANNED' and p_date<=current_date then 'COMPLETED' else s.status end,
    updated_by=auth.uid() where id=sid;
  end if;
  for item in select value from jsonb_array_elements(p_people) loop
