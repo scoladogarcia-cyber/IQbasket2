@@ -163,9 +163,11 @@ assert.match(
 );
 assert.match(
   layout,
-  /href="#\/approvals"[\s\S]{0,180}Solicitudes/,
-  "El drawer móvil debe exponer Solicitudes."
+  /key:\s*"approvals"[\s\S]{0,200}route:\s*"approvals"/,
+  "El drawer móvil debe usar la ruta declarada de Solicitudes."
 );
+assert.match(layout,/\$\{packageDrawerMarkup\}/);
+assert.match(layout,/data-route-key="\$\{item.key\}"/);
 assert.match(
   registry,
   /import\("\.\.\/views\/ApprovalCenterView\.js"\)/,
