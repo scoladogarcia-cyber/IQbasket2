@@ -9,7 +9,7 @@ const ui=text('../views/training/TrainingCompleteEditV54View.js');
 const registry=text('../services/LazyViewRegistry.js');
 
 // The UI must use a single save, not a sequence of non-atomic metadata/child writes.
-assert.match(registry,/TrainingCompleteEditV54View/);
+assert.match(registry,/UnifiedTrainingV93View/); // V93 is the new canonical editor; legacy V54 service remains regression-tested.
 assert.match(ui,/completeService\.saveComplete/);
 assert.match(ui,/p360-cancel-training-edit/);
 for(const item of ['v54-date','v55-edit-focus','v54-intensity','v54-block','v54-person','v54-part-status','v54-part-block-minutes','v54-part-reason','v54-eligibility-warning']) assert.ok(ui.includes(item),`Missing field ${item}`);

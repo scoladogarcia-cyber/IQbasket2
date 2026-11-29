@@ -18,7 +18,8 @@ assert.equal(playerProjection([game],[{...complete,minutes:null}],"p","pir").gam
 assert.equal(teamProjection([game],[]).points,0);
 assert.equal(teamProjection([game],[]).net,null);
 assert.equal(teamProjection([{...game,team_score:null}],[]).points,null);
-assert.equal(teamProjection([{...game,status:"SCHEDULED"}],[]).games,0);
+assert.equal(teamProjection([{...game,status:"SCHEDULED",team_score:0,opponent_score:0}],[]).games,0);
+assert.equal(teamProjection([{...game,status:"SCHEDULED"}],[]).unclosed,1);
 assert.throws(()=>teamProjection([game],[complete,complete]));
 const participant={player_id:"p",attendance_status:"PRESENT",participated_minutes:30};
 const session={id:"s",session_date:"2026-11-01",status:"COMPLETED",duration_minutes:60,participants:[participant]};
@@ -33,7 +34,7 @@ const classified={...session,metadata:{session_kind:"TEAM",session_kind_review:"
 const provisional={...session,id:"another",metadata:{session_kind:"TECHNIFICATION",session_kind_review:"PENDING"}};
 const modalities=trainingProjection([classified,provisional],"2026-11-29");
 assert.deepEqual(modalities.modality,{TEAM:1,TECHNIFICATION:0,UNKNOWN:1});
-assert.equal(modalities.focuses.TECHNICAL,1);assert.equal(modalities.focuses.PHYSICAL,1);assert.equal(modalities.unclassifiedFocus,1);
+assert.equal(modalities.focuses.SKILLS,1);assert.equal(modalities.focuses.PHYSICAL,1);assert.equal(modalities.unclassifiedFocus,1);
 assert.equal(objectiveProjection({allowed:false,current_cycle:{actions:[{title:"private",status:"COMPLETED"}]}}),null);
 assert.deepEqual(objectiveProjection({allowed:true,current_cycle:{actions:[{title:"A",status:"COMPLETED"},{title:"B",status:"PLANNED"},{title:"C",status:"SKIPPED"}]}}),{completed:1,total:2,actions:[{title:"A",status:"COMPLETED"},{title:"B",status:"PLANNED"}]});
 assert.equal(isFinishedGame({...game,status:"FINISHED",play_state:"LIVE"}),false);
@@ -46,3 +47,14 @@ assert.equal(lineupProjection([],roster).length,0);
 assert.deepEqual(lineupProjection([quintet,{...quintet,game_id:"g2",player_ids:["e","d","c","b","a"]}],roster),[{names:["a","b","c","d","e"],minutes:4,games:2,differential:4}]);
 assert.equal(lineupProjection([{...quintet,player_ids:["a","a","c","d","e"]}],roster).length,0);
 console.log("PACKAGE_DASHBOARD_METRICS_OK");
+
+// A persisted result with an outstanding live closure must match General's scoreboard.
+const pastUnclosed={...game,id:"historic-unclosed",date:"2026-10-10",play_state:"LIVE",status:"En curso",team_score:54,opponent_score:71};
+const sixWins=Array.from({length:6},(_,i)=>({...game,id:"win-"+i,play_state:"FINISHED",team_score:60,opponent_score:45}));
+const balance=teamProjection([...sixWins,pastUnclosed],[]);
+assert.deepEqual([balance.games,balance.wins,balance.losses,balance.unclosed],[7,6,1,1]);
+assert.equal(balance.net,null);
+assert.equal(isFinishedGame(pastUnclosed),false);
+assert.equal(teamProjection([...sixWins,{...pastUnclosed,team_score:0,opponent_score:0}],[]).games,6);
+
+const unifiedAreas=trainingProjection([{...session,metadata:{v93_areas:["COGNITIVE","STRATEGIC","SKILLS"],training_focus_codes:["PHYSICAL"]}}],"2026-11-29");assert.deepEqual(unifiedAreas.focuses,{PHYSICAL:0,STRATEGIC:1,COGNITIVE:1,SKILLS:1});

@@ -149,7 +149,7 @@ class MemoryStorage {
   assert.match(registry,/LiveScoreHUDViewV58/);
   assert.match(registry,/ScopedGameBoxScoreLiveV59View/);
   assert.match(boxscoreV59,/extends\s+ScopedGameBoxScoreLiveV58View/);
-  assert.match(registry,/TrainingCompleteEditV54View/);
+  assert.match(registry,/UnifiedTrainingV93View/); // Approved V93 management route; preserve independent V58 analytics contracts below.
   assert.match(registry,/new Player360View\(supabase, authController\)/);
   assert.match(trainingView,/TrainingIntelligencePanelV58/);
   assert.match(player360View,/Player360BenchmarkPanelV58/);

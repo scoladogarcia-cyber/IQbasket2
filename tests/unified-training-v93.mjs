@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {unifiedDraft,trainingPayload,pageOf} from "../domain/player360/UnifiedTrainingV93.js";
+import {unifiedTrainingV93} from "../locales/unifiedTrainingV93.js";
+const legacy={id:"old",team_season_id:"season",updated_at:"revision",session_date:"2026-11-25",title:"Historic",duration_minutes:90,notes:"Session notes",metadata:{session_kind:"TEAM",session_kind_review:"PENDING",training_focus_codes:["TECHNICAL","TACTICAL_TEAM","PHYSICAL","RECOVERY_PREMATCH"]},participants:[{id:"part",player_id:"p",updated_at:"prev",participated_minutes:0,notes:"Existing notes",attendance_status:"EXCUSED"}],blocks:[{id:"b",duration_minutes:30}]};
+const d=unifiedDraft(legacy);
+assert.deepEqual(d.areas,["SKILLS","STRATEGIC","PHYSICAL"]);assert.equal(d.kind,"");assert.equal(d.people[0].minutes,0);assert.equal(d.people[0].notes,"Existing notes");assert.deepEqual(d.people[0].scores,{});assert.equal(d.people[0].requested,false);
+const payload=trainingPayload(d);assert.equal(payload.p_session_id,"old");assert.equal(payload.p_kind,null);assert.equal(payload.p_people[0].minutes,0);assert.equal(payload.p_people[0].revision,"prev");
+assert.equal(unifiedDraft({participants:[{player_id:"p",participated_minutes:null}]}).people[0].minutes,null);
+assert.deepEqual(unifiedDraft({...legacy,metadata:{...legacy.metadata,v93_areas:[]}}).areas,[]);
+assert.deepEqual(pageOf(Array.from({length:25},(_,i)=>i),1).items,[10,11,12,13,14,15,16,17,18,19]);
+assert.equal(pageOf(Array.from({length:25},(_,i)=>i),2).items.length,5);
+const rated=unifiedDraft(legacy,[{participant_id:"part",scores:{PHYSICAL:4},requested:true,submitted_at:"now",self_scores:{QUALITY:5}}]);
+assert.deepEqual(rated.people[0].scores,{PHYSICAL:4});assert.deepEqual(rated.people[0].selfScores,{QUALITY:5});assert.equal(rated.people[0].submitted,"now");
+rated.people[0].scores.SKILLS="";assert.deepEqual(trainingPayload(rated).p_people[0].scores,{PHYSICAL:4});assert.equal("selfScores" in trainingPayload(rated).p_people[0],false);
+for(const l of ["ca","en","fr"])assert.deepEqual(Object.keys(unifiedTrainingV93[l]),Object.keys(unifiedTrainingV93.es));
+console.log("UNIFIED_TRAINING_V93_OK");

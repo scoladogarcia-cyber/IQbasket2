@@ -29,7 +29,7 @@ import { ReportsView } from "./views/ReportsView.js";
 import { AskAIView } from "./views/AskAIView.js";
 import { ProfileView } from "./views/ProfileView.js";
 import { TranslationsView } from "./views/TranslationsView.js";
-import { TrainingView } from "./views/TrainingView.js";
+import { UnifiedTrainingV93View } from "./views/training/UnifiedTrainingV93View.js";
 import { NutritionView } from "./views/NutritionView.js";
 import { Player360View } from "./views/Player360View.js";
 import { PrivacyCenterView } from "./views/PrivacyCenterView.js";
@@ -144,7 +144,7 @@ class App {
       case "entrenamientos":
       case "development":
       case "desarrollo":
-        this.currentView = new TrainingView(this.supabase, this.authController);
+        this.currentView = new UnifiedTrainingV93View(this.supabase, this.authController);
         await this.currentView.render(contentAreaId, this.teamId);
         break;
 

@@ -1,6 +1,7 @@
 /** Read-only dashboard projections. No persistence, identity inference or synthetic scores. */
 import { confirmedTrainingModality } from "../player360/TrainingModality.js";
-import { TRAINING_FOCUS_CODES } from "../../config/trainingEditV54.config.js";
+import { TRAINING_DEVELOPMENT_TYPES } from "../../config/training-development.config.js";
+import { trainingAreasV93 } from "../player360/UnifiedTrainingV93.js";
 import { buildGameShotMaps } from "../analytics/GameReportShotMaps.js";
 import { StatsEngine } from "../../engine/StatsEngine.js";
 import { BoxScoreCalculator } from "../stats/BoxScoreCalculator.js";
@@ -30,10 +31,12 @@ export function valuation(row,field){
  return observed(BoxScoreCalculator.calculatePlayerBoxScore(row)[field==="pir"?"pir":"efficiency"]);
 }
 export function teamProjection(games,stats){
- const completed=rows(games).filter(final);
+ // The scoreboard shares General\u2019s recorded-result policy; unfinished records are explicitly flagged.
+ const completed=StatsEngine.filterPlayedGames(rows(games));
  const scored=completed.filter(g=>scoreFor(g)!==null&&scoreAgainst(g)!==null);
  const playerRows=selectScopedPlayerStatsV81(rows(stats),scored);
  const coverage=scored.length>0&&scored.every(g=>{
+  if(!final(g))return false;
   const relevant=playerRows.filter(r=>String(r.game_id??r.gameId)===String(g.id));
   // A partial acta must not yield a supposedly complete team rating.
   return relevant.length>0&&relevant.every(r=>commonKeys.every(k=>get(r,k)!==null))&&
@@ -42,10 +45,10 @@ export function teamProjection(games,stats){
  const k=StatsEngine.calculateTeamDashboardKPIs(scored,coverage?playerRows:[]);
  const completeScores=scored.length===completed.length;
  const ordered=[...scored].sort((a,b)=>dateOf(a).localeCompare(dateOf(b)));
- return {games:completed.length,wins:completeScores?k.wins:null,losses:completeScores?k.losses:null,
+ return {games:completed.length,unclosed:completed.filter(g=>!final(g)).length,wins:completeScores?k.wins:null,losses:completeScores?k.losses:null,
  points:completeScores&&scored.length?k.ppg:null,against:completeScores&&scored.length?k.oppPpg:null,
  ortg:coverage?k.ortg:null,net:null,efg:coverage?k.efg:null,
- results:ordered.map(g=>({date:dateOf(g),label:g.opponent_name??g.opponentName??g.opponent??"",value:scoreFor(g),other:scoreAgainst(g)}))};
+ results:ordered.map(g=>({date:dateOf(g),label:g.opponent_name??g.opponentName??g.opponent??"",value:scoreFor(g),other:scoreAgainst(g),unclosed:!final(g)}))};
 }
 export function playerProjection(games,stats,playerId,field){
  const played=rows(games).filter(final);
@@ -77,11 +80,11 @@ export function trainingProjection(sessions,today,playerId=""){
  const participated=s=>!playerId||rows(s.participants).some(p=>String(p.player_id)===String(playerId)&&["PRESENT","PARTIAL"].includes(p.attendance_status));
  const performed=completed.filter(participated);
  const modality={TEAM:0,TECHNIFICATION:0,UNKNOWN:0};
- const focuses=Object.fromEntries(TRAINING_FOCUS_CODES.map(k=>[k,0]));
+ const focuses=Object.fromEntries(TRAINING_DEVELOPMENT_TYPES.map(k=>[k,0]));
  let unclassifiedFocus=0;
  for(const session of performed){
   modality[confirmedTrainingModality(session)||"UNKNOWN"]++;
-  const codes=new Set(rows(session.metadata?.training_focus_codes).filter(c=>TRAINING_FOCUS_CODES.includes(c)));
+  const codes=new Set(trainingAreasV93(session));
   if(!codes.size)unclassifiedFocus++;
   for(const code of codes)focuses[code]++;
  }
