@@ -665,9 +665,14 @@ export class TrainingView {
 
     target.innerHTML = this._renderParticipantChecklist(date, null, directory);
     this._bindParticipantSelectionTools(container);
+  }
+
+  /** History controls are independent of the participant search and bind once per render. */
+  _bindTrainingHistory(container) {
     // V79: client-side searching/pagination never changes the authorized source.
     const history=container.querySelector(".p360-v79-history");
-    if(history){
+    if(history&&!history.dataset.bound){
+      history.dataset.bound="true";
       const filters=history.querySelectorAll(".p360-v79-filter");
       const rows=[...history.querySelectorAll(".p360-v79-history-row")];
       const selected=()=>[...history.querySelectorAll(".p360-v79-select:checked")].filter(input=>!input.closest(".p360-v79-history-row").hidden);
@@ -699,10 +704,10 @@ export class TrainingView {
         const count=chosen.filter(row=>row.dataset.validatable==="true").length;
         const archiveCount=chosen.filter(row=>row.dataset.archivable==="true").length;
         const button=history.querySelector(".p360-v79-validate");
-        button.disabled=count===0;
+        button.disabled=history.dataset.busy==="true"||count===0;
         button.textContent=this.t("training.history.validate","Validar seleccionados ({count})",{count});
         const archiveButton=history.querySelector(".p360-v89-archive");
-        if(archiveButton){archiveButton.disabled=archiveCount===0;archiveButton.textContent=this.t("training.history.archiveSelected","Archivar seleccionados ({count})",{count:archiveCount});}
+        if(archiveButton){archiveButton.disabled=history.dataset.busy==="true"||archiveCount===0;archiveButton.textContent=this.t("training.history.archiveSelected","Archivar seleccionados ({count})",{count:archiveCount});}
       };
       filters.forEach(input=>input.addEventListener("change",()=>{
         this.trainingHistoryFilters[input.dataset.filter]=input.value;
@@ -718,6 +723,7 @@ export class TrainingView {
       });
       history.querySelectorAll(".p360-v79-select").forEach(input=>input.addEventListener("change",updateSelection));
       history.querySelector(".p360-v79-validate").addEventListener("click",async event=>{
+        if(history.dataset.busy==="true")return;
         const ids=selected().map(input=>input.closest(".p360-v79-history-row").dataset.sessionId);
         const candidates=ids.map(id=>this.sessions.find(s=>String(s.id)===id)).filter(s=>
           this._canEditTrainingSession(s)&&String(s.status).toUpperCase()==="PLANNED"&&s.session_date<=localIsoDate()
@@ -725,7 +731,8 @@ export class TrainingView {
         if(!candidates.length)return;
         if(!confirm(this.t("training.validation.confirm","¿Validar {count} entrenamientos con asistencia y minutos comprobados?",{count:candidates.length})))return;
         const button=event.currentTarget,status=history.querySelector(".p360-v79-batch-status");
-        button.disabled=true;
+        history.dataset.busy="true";
+        history.querySelectorAll(".p360-v79-validate,.p360-v89-archive").forEach(el=>el.disabled=true);
         const failures=[];let succeeded=0;
         for(const session of candidates){
           try{
@@ -745,10 +752,12 @@ export class TrainingView {
         if(failures.length)alert(this._validationFeedbackCopy());
       });
       history.querySelector(".p360-v89-archive")?.addEventListener("click",async event=>{
+        if(history.dataset.busy==="true")return;
         const ids=selected().map(input=>input.closest(".p360-v79-history-row").dataset.sessionId);
         const candidates=ids.map(id=>this.sessions.find(s=>String(s.id)===id)).filter(canArchive);
         if(!candidates.length||!confirm(this.t("training.history.archiveConfirm","¿Archivar {count} entrenamientos? Se conservará su histórico.",{count:candidates.length})))return;
-        const button=event.currentTarget;button.disabled=true;
+        history.dataset.busy="true";
+        history.querySelectorAll(".p360-v79-validate,.p360-v89-archive").forEach(el=>el.disabled=true);
         let passed=0,failed=0;
         for(const session of candidates){
           try{if(!await this.service.archiveSession(session.id))throw new Error("TRAINING_ARCHIVE_FAILED");passed++;}
@@ -3328,6 +3337,7 @@ export class TrainingView {
 
     this._applyTab(container);
     await this._bindEvents(container);
+    this._bindTrainingHistory(container);
     await this._refreshTrainingPlayerOptions(container, this._defaultDate(), {
       query: this.trainingPlayerQuery,
       page: this.trainingPlayerPage

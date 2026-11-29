@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import {chromium,webkit} from "@playwright/test";
+import {installBrowserNetworkStubs} from "./browser-test-support.mjs";
+const engine=process.env.QA_BROWSER==="webkit"?webkit:chromium;
+const browser=await engine.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ await installBrowserNetworkStubs(page);
+ await page.goto("http://127.0.0.1:4173/",{waitUntil:"domcontentloaded"});
+ await page.waitForFunction(()=>Boolean(window.iqApp));
+ await page.evaluate(async()=>{
+  const {TrainingView}=await import("/views/TrainingView.js");
+  const {Permission}=await import("/security/permissions.js");
+  const {TranslationStore}=await import("/services/TranslationStore.js");
+  await TranslationStore.setLanguage("es");
+  const view=new TrainingView(null,{canPreview:()=>true});
+  view.teamSeasonId="s";view.teamId="t";
+  view._canForTrainingSession=(session,permission)=>Boolean(session&&session.id!=="s12"&&permission===Permission.DELETE_TRAINING);
+  view._renderTrainingForm=()=>"";view._playerDirectory=()=>new Map();
+  view.sessions=Array.from({length:12},(_,i)=>({id:"s"+(i+1),session_date:"2026-09-"+String(i+1).padStart(2,"0"),team_season_id:"s",status:"COMPLETED",duration_minutes:60,title:"Entreno "+(i+1),metadata:{session_kind:"TEAM",training_focus_codes:[i%2===0?"TECHNICAL":"PHYSICAL"]},participants:[{player_id:"p1",attendance_status:"PRESENT",participated_minutes:60}]}));
+  view.service.archiveSession=async id=>{window.__archived.push(id);return true;};
+  document.body.innerHTML='<main id="history-test"></main>';
+  window.__archived=[];
+  view.render=async function(){this.sessions=this.sessions.filter(s=>!window.__archived.includes(s.id));const container=document.getElementById("history-test");container.innerHTML=this._renderTrainingPanel();this._bindTrainingHistory(container);this._bindTrainingHistory(container);};
+  await view.render();
+ });
+ const visible=page.locator(".p360-v79-history-row:visible");
+ assert.equal(await visible.count(),10);
+ assert.equal(await visible.first().locator(".p360-v79-select").isDisabled(),true);
+ await page.locator(".p360-v79-next").click();
+ assert.equal(await visible.count(),2);
+ await page.locator('[data-filter="focus"]').selectOption("TECHNICAL");
+ assert.equal(await visible.count(),6);
+ await page.locator(".p360-v79-select-page").check();
+ assert.equal(await page.locator(".p360-v79-select:checked").count(),6);
+ assert.equal(await page.locator(".p360-v79-validate").isDisabled(),true);
+ page.on("dialog",dialog=>dialog.accept());
+ await page.locator(".p360-v89-archive").click();
+ await page.waitForFunction(()=>window.__archived.length===6);
+ assert.equal(new Set(await page.evaluate(()=>window.__archived)).size,6);
+ assert.ok(!(await page.evaluate(()=>window.__archived)).includes("s12"));
+ console.log("TRAINING_HISTORY_V89_BROWSER_OK");
+}finally{await browser.close();}
