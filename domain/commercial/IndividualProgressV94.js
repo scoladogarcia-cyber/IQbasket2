@@ -22,11 +22,14 @@ function gameMetrics(r){
  return {minutes:value(r,"minutes"),points:value(r,"points"),rebounds:off===null||def===null?null:off+def,assists:value(r,"assists"),steals:value(r,"steals"),blocks:value(r,"blocks_made","blocks"),turnovers:value(r,"turnovers"),pir:valuation(r,"pir"),efficiency:valuation(r,"efficiency")};
 }
 function unique(items,key){const seen=new Set();for(const item of items){if(!item[key]||seen.has(item[key]))throw Error("INDIVIDUAL_PROGRESS_DUPLICATE");seen.add(item[key]);}return items;}
-export function individualProgress(snapshot,{seasonId="",from="",to=""}={}){
+export function individualProgress(snapshot,{seasonId="",teamSeasonId="",from="",to=""}={}){
  if(snapshot?.allowed!==true)throw Error("INDIVIDUAL_PROGRESS_DENIED");
- const seasons=progressSeasons(snapshot),selected=seasonId?seasons.filter(s=>s.id===seasonId):seasons;
+ const seasons=progressSeasons(snapshot),contexts=arr(snapshot.seasons).filter(s=>!seasonId||s.season_id===seasonId);
+ const selectedContexts=teamSeasonId?contexts.filter(s=>s.team_season_id===teamSeasonId):contexts;
+ if(teamSeasonId&&!selectedContexts.length)throw Error("INDIVIDUAL_PROGRESS_TEAM_DENIED");
+ const selected=progressSeasons({seasons:selectedContexts});
  if(seasonId&&!selected.length)throw Error("INDIVIDUAL_PROGRESS_SEASON_DENIED");
- const ids=new Set(selected.map(s=>s.id)),filter=r=>ids.has(r.season_id)&&inPeriod(r,from,to);
+ const ids=new Set(selected.map(s=>s.id)),filter=r=>ids.has(r.season_id)&&(!teamSeasonId||r.team_season_id===teamSeasonId)&&inPeriod(r,from,to);
  const gameAccess=selected.length>0&&selected.every(s=>s.gameAccess),trainingAccess=selected.length>0&&selected.every(s=>s.trainingAccess);
  const gameRows=unique(arr(snapshot.games).filter(filter),"game_id").sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.game_id).localeCompare(String(b.game_id)));
  const active=gameRows.filter(r=>value(r,"minutes")===null||value(r,"minutes")>0);

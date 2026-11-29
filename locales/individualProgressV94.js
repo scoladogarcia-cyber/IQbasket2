@@ -35,7 +35,8 @@ export const INDIVIDUAL_PROGRESS_LOCALES={
     "apply": "Aplicar",
     "noData": "Sin datos",
     "date": "Fecha",
-    "invalidPeriod": "Periodo incorrecto"
+    "invalidPeriod": "Periodo incorrecto",
+    "team": "Equipo"
   },
   "ca": {
     "title": "Evolució individual",
@@ -73,7 +74,8 @@ export const INDIVIDUAL_PROGRESS_LOCALES={
     "apply": "Aplica",
     "noData": "Sense dades",
     "date": "Data",
-    "invalidPeriod": "Període incorrecte"
+    "invalidPeriod": "Període incorrecte",
+    "team": "Equip"
   },
   "en": {
     "title": "Individual progress",
@@ -111,7 +113,8 @@ export const INDIVIDUAL_PROGRESS_LOCALES={
     "apply": "Apply",
     "noData": "No data",
     "date": "Date",
-    "invalidPeriod": "Invalid period"
+    "invalidPeriod": "Invalid period",
+    "team": "Team"
   },
   "fr": {
     "title": "Évolution individuelle",
@@ -149,6 +152,7 @@ export const INDIVIDUAL_PROGRESS_LOCALES={
     "apply": "Appliquer",
     "noData": "Données indisponibles",
     "date": "Date",
-    "invalidPeriod": "Période invalide"
+    "invalidPeriod": "Période invalide",
+    "team": "Équipe"
   }
 };

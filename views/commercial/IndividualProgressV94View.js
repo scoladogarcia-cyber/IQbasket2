@@ -10,6 +10,8 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
  const copy=INDIVIDUAL_PROGRESS_LOCALES[locale]||INDIVIDUAL_PROGRESS_LOCALES.es,t=k=>esc(copy[k]||k);
  const seasons=progressSeasons(snapshot),valid=new Set(seasons.map(s=>s.id));
  if(state.seasonId===undefined||state.seasonId&&!valid.has(state.seasonId))state.seasonId=seasons[0]?.id||"";
+ const contexts=()=>snapshot.seasons.filter(s=>!state.seasonId||s.season_id===state.seasonId);
+ if(!contexts().some(s=>s.team_season_id===state.teamSeasonId))state.teamSeasonId="";
  if(!valid.has(state.compareId)||state.compareId===state.seasonId||!state.seasonId)state.compareId="";
  if(!PROGRESS_METRICS.includes(state.metric))state.metric=field==="efficiency"?"efficiency":"minutes";
  state.cumulative=state.cumulative!==false;
@@ -18,7 +20,7 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
  const name=id=>seasons.find(s=>s.id===id)?.name||copy.all;
  const options=(value,items)=>items.map(([k,v])=>`<option value="${esc(k)}" ${k===value?"selected":""}>${esc(v)}</option>`).join("");
  const metrics=["minutes","points","rebounds","assists","steals","blocks","turnovers","pir","efficiency","training"];
- const card=(label,v)=>`<article class="iq-pd-kpi"><span>${t(label)}</span><strong>${fmt(v)}</strong></article>`;
+ const card=(label,v)=>`<article class="iq-pd-kpi"><span>${t(label)}</span><strong>${fmt(v)}${label==="attendance"&&v!=null?"%":""}</strong></article>`;
  const plot=(series,labels)=>{
   const validValues=series.flatMap(s=>s.map(p=>p.value).filter(v=>v!==null));
   if(!validValues.length)return `<p>${t("noData")}</p>`;
@@ -30,12 +32,12 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
    return `<path d="${d}" fill="none" stroke="${colors[j]}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${s.filter(p=>p.value!==null).map(p=>`<circle cx="${x(p.index)}" cy="${y(p.value)}" r="2.7" fill="${colors[j]}"><title>${esc(p.date)} · ${fmt(p.value)}</title></circle>`).join("")}`;
   }).join("");
   const ticks=Array.from({length:5},(_,i)=>min+(max-min)*i/4);
-  return `<figure><svg viewBox="0 0 330 205" role="img" aria-label="${t(state.metric)} · ${t(state.cumulative?"cumulative":"perGame")}"><g font-size="9" fill="currentColor">${ticks.map(v=>`<line x1="48" y1="${y(v)}" x2="314" y2="${y(v)}" stroke="#d8d0e7"/><text x="43" y="${y(v)+3}" text-anchor="end">${fmt(v)}</text>`).join("")}<text x="48" y="191">1</text>${count>1?`<text x="314" y="191" text-anchor="end">${count}</text>`:""}</g>${paths}</svg><figcaption class="legend">${labels.map((l,i)=>`<span><i style="background:${colors[i]}"></i>${esc(l)}</span>`).join("")}</figcaption></figure>`;
+  return `<figure><svg viewBox="0 0 330 205" role="img" aria-label="${t(state.metric)} · ${t(state.cumulative?"cumulative":"perGame")}"><g font-size="9" fill="currentColor">${ticks.map(v=>`<line x1="48" y1="${y(v)}" x2="314" y2="${y(v)}" stroke="#d8d0e7"/><text x="43" y="${y(v)+3}" text-anchor="end">${fmt(v)}</text>`).join("")}<text x="48" y="191">${labels.length>1?"1":esc(series[0]?.[0]?.date?.slice(5)||"")}</text>${count>1?`<text x="314" y="191" text-anchor="end">${labels.length>1?count:esc(series[0]?.at(-1)?.date?.slice(5)||"")}</text>`:""}</g>${paths}</svg><figcaption class="legend">${labels.map((l,i)=>`<span><i style="background:${colors[i]}"></i>${esc(l)}</span>`).join("")}</figcaption></figure>`;
  };
  const table=(headers,rows)=>`<div class="iq-progress-table"><table><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>i===0?`<th scope="row">${esc(v)}</th>`:`<td>${fmt(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
  let error="";
  function paint(){
-  const a=individualProgress(snapshot,{seasonId:state.seasonId,from:state.from,to:state.to});
+  const a=individualProgress(snapshot,{seasonId:state.seasonId,teamSeasonId:state.teamSeasonId,from:state.from,to:state.to});
   const comparable=state.compareId&&state.seasonId&&state.compareId!==state.seasonId;
   const first=comparable?individualProgress(snapshot,{seasonId:state.seasonId}):a;
   const second=comparable?individualProgress(snapshot,{seasonId:state.compareId}):null;
@@ -43,14 +45,15 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   const labels=[name(state.seasonId),...(second?[name(state.compareId)]:[])];
   const accumulated=progressSeries(first,state.metric,true),raw=state.metric==="training"?first.training:first.rows;
   const stats=["minutes","points","rebounds","assists","pir","efficiency","training"];
-  root.innerHTML=css+`<section class="iq-progress"><div class="iq-pd-card"><h2>${t("title")}</h2><p class="iq-pd-note">${t("scope")}</p><form class="iq-pd-filters" data-progress-form><label>${t("season")}<select name="seasonId">${options(state.seasonId,[["",copy.all],...seasons.map(s=>[s.id,s.name])])}</select></label><label>${t("compare")}<select name="compareId" ${!state.seasonId?"disabled":""}>${options(state.compareId,[["",copy.none],...seasons.filter(s=>s.id!==state.seasonId).map(s=>[s.id,s.name])])}</select></label><label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label><button type="submit">${t("apply")}</button></form>${error?`<p role="alert">${esc(error)}</p>`:""}<p class="iq-pd-note">${esc(a.selected.flatMap(s=>s.teams).filter((v,i,x)=>x.indexOf(v)===i).join(" · "))}</p></div>
+  root.innerHTML=css+`<section class="iq-progress"><div class="iq-pd-card"><h2>${t("title")}</h2><p class="iq-pd-note">${t("scope")}</p><form class="iq-pd-filters" data-progress-form><label>${t("season")}<select name="seasonId">${options(state.seasonId,[["",copy.all],...seasons.map(s=>[s.id,s.name])])}</select></label><label>${t("team")}<select name="teamSeasonId">${options(state.teamSeasonId,[["",copy.allTeams],...contexts().map(s=>[s.team_season_id,s.team_name+(state.seasonId?"":" · "+s.season_name)])])}</select></label><label>${t("compare")}<select name="compareId" ${!state.seasonId?"disabled":""}>${options(state.compareId,[["",copy.none],...seasons.filter(s=>s.id!==state.seasonId).map(s=>[s.id,s.name])])}</select></label><label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label><button type="submit">${t("apply")}</button></form>${error?`<p role="alert">${esc(error)}</p>`:""}<p class="iq-pd-note">${esc(a.selected.flatMap(s=>s.teams).filter((v,i,x)=>x.indexOf(v)===i).join(" · "))}</p></div>
   <h2>${t("totals")} · ${esc(name(state.seasonId))}</h2><div class="iq-pd-kpis">${card("games",a.games)}${stats.map(k=>card(k,a.totals[k])).join("")}${card("sessions",a.sessions)}${card("attendance",a.attendance)}</div>
   <div class="iq-pd-card"><h2>${t("title")}</h2><div class="progress-controls"><label>${t("metric")}<select data-progress-metric>${options(state.metric,metrics.map(k=>[k,copy[k]]))}</select></label><label>${t("cumulative")}<select data-progress-mode>${options(state.cumulative?"total":"per",[["total",copy.cumulative],["per",copy.perGame]])}</select></label></div>${second?`<p class="iq-pd-note">${t("compareNote")}</p>`:""}${plot(allSeries,labels)}
   <details><summary>${t("data")}</summary>${table([copy.date,copy[state.metric],copy.cumulative],raw.map((r,i)=>[r.date,r[state.metric],accumulated[i]?.value]))}</details></div>
   <div class="iq-pd-card"><h2>${t("average")}</h2>${table([copy.metric,name(state.seasonId)],stats.map(k=>[copy[k],a.averages[k]]))}</div>
   ${second?`<div class="iq-pd-card"><h2>${t("comparison")}</h2><p class="iq-pd-note">${t("compareNote")}</p>${table([copy.metric,name(state.seasonId),name(state.compareId)],[[copy.games,first.games,second.games],[copy.sessions,first.sessions,second.sessions],...stats.map(k=>[copy[k]+" · "+copy.totals,first.totals[k],second.totals[k]]),...stats.map(k=>[copy[k]+" · "+copy.average,first.averages[k],second.averages[k]])])}</div>`:""}</section>`;
   const form=root.querySelector("[data-progress-form]");
-  form.elements.seasonId.addEventListener("change",e=>{state.seasonId=e.target.value;state.compareId="";paint();});
+  form.elements.seasonId.addEventListener("change",e=>{state.seasonId=e.target.value;state.compareId="";state.teamSeasonId="";state.from="";state.to="";paint();});
+  form.elements.teamSeasonId.addEventListener("change",e=>{state.teamSeasonId=e.target.value;paint();});
   form.elements.compareId.addEventListener("change",e=>{state.compareId=e.target.value;paint();});
   form.addEventListener("submit",e=>{e.preventDefault();const f=new FormData(form),from=String(f.get("from")||""),to=String(f.get("to")||"");if(from&&to&&from>to){error=copy.invalidPeriod;paint();return;}state.from=from;state.to=to;error="";paint();});
   root.querySelector("[data-progress-metric]").addEventListener("change",e=>{state.metric=e.target.value;paint();});
