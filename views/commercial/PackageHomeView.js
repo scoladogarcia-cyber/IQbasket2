@@ -85,11 +85,14 @@ export async function renderPackageHome(container,route,auth,context={}){
  };
  const lineupPanel=lineups=>panel("lineups",lineups===null?`<p>${t("noData")}</p>`:lineups?.length?lineups.slice(0,5).map(l=>`<div class="iq-pd-row"><span>${esc(l.names.join(" · "))}<br><small>${t("differential")}: ${format(l.differential)} · ${t("games")}: ${format(l.games)}</small></span><strong>${format(l.minutes," min")}</strong></div>`).join("")+`<p class="iq-pd-note">${t("lineupNote")}</p>`:empty());
  const renderBody=data=>{
-  if(data.empty)return empty();
-  if(id==="TEAMS")return cards([stat("games",data.games),stat("wins",data.wins),stat("losses",data.losses),stat("points",data.points),stat("against",data.against),stat("ortg",data.ortg),stat("net",data.net),stat("efg",data.efg,"%")])+`<div class="iq-pd-columns">${panel("results",chart(data.results))}${shotPanel(data.shots)}</div>`+lineupPanel(data.lineups);
+  if(data.empty){
+   if(id==="FAMILIES"&&(data.noFamilyLink||data.unlicensed))return `<section class="iq-pd-card"><p>${t(data.noFamilyLink?"familyNoLink":"familyUnlicensed")}</p><a href="#/family">${t("openFamily")}</a></section>`;
+   return empty();
+  }
+  if(id==="TEAMS")return (data.basicOnly?`<p class="iq-pd-note">${t("teamBasic")}</p>`:"")+cards([stat("games",data.games),stat("wins",data.wins),stat("losses",data.losses),stat("points",data.points),stat("against",data.against),stat("ortg",data.ortg),stat("net",data.net),stat("efg",data.efg,"%")])+`<div class="iq-pd-columns">${panel("results",chart(data.results))}${shotPanel(data.shots)}</div>`+lineupPanel(data.lineups);
   if(id==="COACHES")return cards([stat("sessions",data.sessions),stat("pending",data.pending),stat("minutes",data.minutes),stat("attendance",data.attendance,"%")])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("agenda",data.upcoming?.length?data.upcoming.slice(0,8).map(s=>textrow(s.title||"",esc(s.session_date))).join(""):empty())}</div>`+trainingAreas(data);
   if(id==="PLAYERS")return cards([stat("games",data.games),stat("minutes",data.minutes),stat("points",data.points),stat("valuation",data.value),stat("training",data.training?.minutes),stat("evaluations",data.evaluations)])+`<div class="iq-pd-columns">${panel("progress",chart(data.results))}${panel("training",chart(data.training?.results))}</div>`+goals(data)+shotPanel(data.shots);
-  return `<h2>${t("periodTotals")}</h2>`+cards([stat("games",data.career.games),stat("minutes",data.career.minutes),stat("training",data.career.training),stat("sessions",data.career.sessions),stat("attendance",data.career.attendance,"%")])+`<div class="iq-pd-columns">${panel("recent",chart(data.recent))}${panel("agenda",data.periodAvailable?(data.upcoming?.length?data.upcoming.map(s=>textrow(s.title||"",esc(s.session_date))).join(""):empty()):`<p>${t("noData")}</p>`)}</div>`+goals(data)+`<p class="iq-pd-note">${t("familyPeriodNote")}</p>`;
+  return (data.review?`<p class="iq-pd-note">${t("familyReview")}</p>`:"")+`<h2>${t("periodTotals")}</h2>`+cards([stat("games",data.career.games),stat("minutes",data.career.minutes),stat("training",data.career.training),stat("sessions",data.career.sessions),stat("attendance",data.career.attendance,"%")])+`<div class="iq-pd-columns">${panel("recent",chart(data.recent))}${panel("agenda",data.periodAvailable?(data.upcoming?.length?data.upcoming.map(s=>textrow(s.title||"",esc(s.session_date))).join(""):empty()):`<p>${t("noData")}</p>`)}</div>`+goals(data)+`<p class="iq-pd-note">${t(data.review?"reviewPeriod":"familyPeriodNote")}</p>`;
  };
  function filters(data){
   const players=data?.players||[];
@@ -102,11 +105,12 @@ export async function renderPackageHome(container,route,auth,context={}){
  function show(data,error=false,loading=false){
   if(!current())return;
   const scope=data?.scope||service.activeScope();
-  const header=id==="FAMILIES"?[name(data?.player),data?.player?.team_name,data?.player?.season_name]:id==="COACHES"&&state.coachScope==="mine"?[dict.mySessions]:[scope.teamName,scope.seasonName,id==="PLAYERS"?name(data?.player):""];
+  const header=id==="FAMILIES"?[name(data?.player),data?.review?scope.teamName:data?.player?.team_name,data?.review?scope.seasonName:data?.player?.season_name]:id==="COACHES"&&state.coachScope==="mine"?[dict.mySessions]:[scope.teamName,scope.seasonName,id==="PLAYERS"?name(data?.player):""];
   container.innerHTML=styles+`<section class="iq-pd" data-package-dashboard="${id}"><header class="iq-pd-hero"><p>${translate(pkg.titleKey)}</p><h1>${t(id.toLowerCase())}</h1><p>${esc(header.filter(Boolean).join(" · "))}</p></header>
   <p class="iq-pd-note">${t(id==="FAMILIES"?"familyNote":id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${filters(data||last)}
   <div role="status" aria-live="polite">${loading?t("loading"):error?t(error==="period"?"invalidPeriod":"unavailable"):data?.partial?t("partial"):""}</div>
-  ${loading||error?"":renderBody(data)}${loading||error?"":links(data)}</section>`;
+  ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${loading||error?"":renderBody(data)}${loading||error||data?.review?"":links(data)}</section>`;
+  container.querySelector("[data-retry-dashboard]")?.addEventListener("click",()=>void load());
   container.querySelector("form")?.addEventListener("submit",event=>{
    event.preventDefault();const f=new FormData(event.currentTarget);
    const nextPlayer=String(f.get("playerId")??state.playerId);
@@ -122,7 +126,7 @@ export async function renderPackageHome(container,route,auth,context={}){
   if(state.from&&state.to&&state.from>state.to){show(last,"period");return;}
   show(last,false,true);
   try{const data=await service.load(id,state);if(n!==seq||!current())return;last=data;show(data);}
-  catch{if(n===seq&&current())show(last,true);}
+  catch(error){if(n===seq&&current()){console.warn("[PackageDashboard]",id,error?.code||"LOAD_FAILED");show(last,true);}}
  }
  await load();
 }
