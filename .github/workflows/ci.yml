@@ -256,5 +256,21 @@ jobs:
       - name: Player data submissions V1 contract
         run: node tests/player-data-submissions-v1-contract.mjs
 
+      - name: V95 regression suite (all committed Node contracts)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tests=(tests/*-v95.mjs)
+          if (( ${#tests[@]} < 19 )); then
+            echo "::error::V95 regression suite is incomplete"
+            exit 1
+          fi
+          for test in "${tests[@]}"; do
+            echo "::group::$test"
+            node "$test"
+            echo "::endgroup::"
+          done
+
       - name: Build
         run: npm run build
