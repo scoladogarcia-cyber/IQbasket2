@@ -117,7 +117,7 @@ try {
       const advanced=root.querySelector("[data-v95-advanced-metrics]");
       const summary=advanced.querySelector("summary");
       const initiallyClosed=!advanced.open;
-      const basic=[...root.querySelectorAll(".kpi-cards-grid:first-of-type .kpi-box-card")].filter(e=>!advanced.contains(e));
+      const basic=[...root.querySelector(".kpi-cards-grid").querySelectorAll(".kpi-box-card")];
       const essentialCount=basic.length;
       const firstGrid=rect(root.querySelector(".kpi-cards-grid"));
       const basicCards=basic.map(rect);
