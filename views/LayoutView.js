@@ -324,9 +324,10 @@ export class LayoutView {
     const effectiveNavGroups = strictMode?buildStrictLicenseNavigation(scopedNavGroups,resolveStrictLicenseAccess(strictSnapshot)):experienceMode?buildExperienceNavigationV95(navGroups,{role:userRole,verifiedPackageIds}):buildPackageNavigation(navGroups,packageAccess);
     const mobile=mobileNavigationV95(effectiveNavGroups,{role:userRole,strict:strictMode||experienceMode});
     const moduleShortcuts=experienceMode&&currentActiveKey==="dashboard"?experienceModuleShortcutsV95(effectiveNavGroups):[];
-    const experienceCopy={es:["Tus espacios","Abre un módulo para consultar sus herramientas y su panel de seguimiento."],ca:["Els teus espais","Obre un mòdul per consultar les eines i el tauler de seguiment."],en:["Your workspaces","Open a module to access its tools and dashboard."],fr:["Vos espaces","Ouvrez un module pour accéder à ses outils et à son tableau de bord."]}[currentLang]||["Tus espacios","Abre un módulo para consultar sus herramientas."];
+    const experienceCopy={es:"Módulos",ca:"Mòduls",en:"Modules",fr:"Modules"}[currentLang]||"Módulos";
+    const shortModuleNames={es:{TEAMS:"Equipos",COACHES:"Entrenadores",PLAYERS:"Jugadores",FAMILIES:"Familias"},ca:{TEAMS:"Equips",COACHES:"Entrenadors",PLAYERS:"Jugadors",FAMILIES:"Famílies"},en:{TEAMS:"Teams",COACHES:"Coaches",PLAYERS:"Players",FAMILIES:"Families"},fr:{TEAMS:"Équipes",COACHES:"Entraîneurs",PLAYERS:"Joueurs",FAMILIES:"Familles"}};
     const safeText=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
-    const experienceHub=moduleShortcuts.length?`<section class="v95-experience-hub" data-v95-experience-hub aria-labelledby="v95-experience-title"><h2 id="v95-experience-title">${safeText(experienceCopy[0])}</h2><p>${safeText(experienceCopy[1])}</p><div class="v95-experience-grid">${moduleShortcuts.map(({titleKey,defaultTitle,target,packageId})=>`<a data-v95-workspace="${safeText(packageId)}" href="#/${safeText(target.route)}"><strong>${safeText(LayoutView.t(titleKey,defaultTitle))}</strong><span>${safeText(LayoutView.t(target.labelKey,target.fallback))} ›</span></a>`).join("")}</div></section>`:"";
+    const experienceHub=moduleShortcuts.length?`<section class="v95-experience-hub" data-v95-experience-hub aria-labelledby="v95-experience-title"><h2 id="v95-experience-title">${safeText(experienceCopy)}</h2> <div class="v95-experience-grid">${moduleShortcuts.map(({titleKey,defaultTitle,target,packageId})=>`<a data-v95-workspace="${safeText(packageId)}" href="#/${safeText(target.route)}"><strong>${safeText(shortModuleNames[currentLang]?.[packageId]||LayoutView.t(titleKey,defaultTitle))}</strong><span>${safeText(LayoutView.t(target.labelKey,target.fallback))} ›</span></a>`).join("")}</div></section>`:"";
     const mobileQuickMarkup=mobile.quick.map(item=>`<a href="#/${item.route}" class="mobile-nav-item ${currentActiveKey===item.key?"active":""}" data-route-key="${item.key}"><svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${item.svg}</svg><span class="mobile-label">${LayoutView.t(item.labelKey,item.fallback)}</span></a>`).join("");
     const desktopNavMarkup = effectiveNavGroups.map(group => `
       ${group.packageId ? `<details class="nav-group package-nav-group" data-nav-group="${group.titleKey}" data-package-id="${group.packageId}" open><summary class="nav-group-title package-nav-summary"><span>${LayoutView.t(group.titleKey,group.defaultTitle)}</span><svg class="package-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>` : `<div class="nav-group" data-nav-group="${group.titleKey}"><span class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle).toUpperCase()}</span>`}
@@ -454,10 +455,12 @@ export class LayoutView {
         </aside>
 
         <!-- ÁREA PRINCIPAL -->
-        <main class="app-main">
-          ${experienceHub}
-          <div id="dashboard-content-area">
-            ${contentHtml}
+        <main class="app-main"${experienceMode?' data-v95-experience="true"':""}>
+          <div class="app-main-stack">
+            ${experienceHub}
+            <div id="dashboard-content-area">
+              ${contentHtml}
+            </div>
           </div>
         </main>
 
@@ -804,13 +807,19 @@ export class LayoutView {
           width: calc(100% - 260px);
         }
 
-        .v95-experience-hub { max-width: 1320px; margin: 0 auto 16px; padding: 16px; border: 1px solid var(--border-color,#d7d0e3); border-radius: 14px; background: var(--card-bg,#fff); color: var(--text-primary,#172033); }
-        .v95-experience-hub h2 { margin: 0 0 4px; font-size: 19px; }
-        .v95-experience-hub p { margin: 0 0 12px; font-size: 14px; line-height: 1.4; }
+        .app-main-stack { width: 100%; max-width: 1400px; min-width: 0; box-sizing: border-box; }
+        .app-main-stack > #dashboard-content-area { min-width: 0; max-width: 100%; }
+        .v95-experience-hub { width: 100%; min-width: 0; box-sizing: border-box; max-width: 1400px; margin: 0 auto 16px; padding: 12px; border: 1px solid var(--border-color,#d7d0e3); border-radius: 14px; background: var(--card-bg,#fff); color: var(--text-primary,#172033); }
+        .v95-experience-hub h2 { margin: 0 0 8px; font-size: 16px !important; line-height: 1.3; }
         .v95-experience-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 8px; }
-        .v95-experience-grid a { min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 12px; border-radius: 10px; background: var(--card-bg,#fff); border: 1px solid #a798c3; color: var(--text-primary,#172033); text-decoration: none; overflow-wrap: anywhere; }
+        .v95-experience-grid a { box-sizing: border-box; min-width: 0; min-height: 52px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--card-bg,#fff); border: 1px solid #a798c3; color: var(--text-primary,#172033); text-decoration: none; overflow-wrap: anywhere; }
+        .v95-experience-grid a strong { font-size: 13px !important; line-height: 1.25; color: inherit; }
+        @media (max-width: 767px) {
+          .v95-experience-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+          .v95-experience-hub { margin-bottom: 12px; padding: 10px; }
+        }
         .v95-experience-grid a:hover,.v95-experience-grid a:focus-visible { background: #ede5fa; color: #35215d; outline: 2px solid #7451b8; outline-offset: 2px; }
-        .v95-experience-grid a span { font-size: 12px; }
+        .v95-experience-grid a span { font-size: 11px !important; line-height: 1.25; color: inherit; }
         #dashboard-content-area {
           width: 100%;
           max-width: 1400px;

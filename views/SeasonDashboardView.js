@@ -832,11 +832,23 @@ export class SeasonDashboardView {
         </div>
       `).join("") || `<div class="dash-empty-leaders">${this.t("dashboard.v86.noLeaders")}</div>`;
 
+      // The new presentation only groups existing metrics; it never changes
+      // their calculation or access. Legacy/embedded dashboards remain expanded.
+      const essentialMode=Boolean(container.closest?.('[data-v95-experience="true"]'));
+      const expanded=Boolean(container.querySelector("[data-v95-advanced-metrics]")?.open);
       container.innerHTML = `
         <div class="clean-dashboard-wrapper">
           
           <style>
-            .clean-dashboard-wrapper { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; max-width: 1350px; margin: 0 auto; padding-bottom: 50px; }
+            .clean-dashboard-wrapper { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; width: 100%; min-width: 0; max-width: 1350px; margin: 0 auto; padding-bottom: 50px; box-sizing: border-box; }
+            .clean-dashboard-wrapper .kpi-box-card, .clean-dashboard-wrapper .clean-chart-card, .clean-dashboard-wrapper .clean-table-card, .clean-dashboard-wrapper .chart-svg-container, .clean-dashboard-wrapper .chart-bars-wrap, .clean-dashboard-wrapper .purple-leader-col, .clean-dashboard-wrapper .dash-top-bar > div { min-width: 0; box-sizing: border-box; }
+            .clean-dashboard-wrapper .dash-main-title, .clean-dashboard-wrapper .kpi-top-label, .clean-dashboard-wrapper .kpi-sub-trend { overflow-wrap: anywhere; }
+            .clean-dashboard-wrapper .kpi-top-label > span { min-width: 0; font-size: inherit !important; line-height: 1.3; }
+            .clean-dashboard-wrapper .kpi-sub-trend { font-size: 11px !important; line-height: 1.35; }
+            .clean-dashboard-wrapper .kpi-top-label .dash-tooltip-wrapper { flex-shrink: 0; margin-left: 4px; }
+            .clean-dashboard-wrapper .v95-advanced-metrics { border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px 12px; margin: 0 0 16px; background: #fff; }
+            .clean-dashboard-wrapper .v95-advanced-metrics summary { cursor: pointer; min-height: 44px; display: list-item; padding: 10px 0; box-sizing: border-box; font-weight: 750; font-size: 14px; line-height: 1.4; }
+            .clean-dashboard-wrapper .v95-advanced-metrics .kpi-cards-grid { margin-bottom: 0; }
             
             /* TOP HEADER */
             .dash-top-bar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; flex-wrap: wrap; gap: 14px; }
@@ -889,7 +901,7 @@ export class SeasonDashboardView {
             }
 
             /* KPI GRID (Clean White Cards) */
-            .kpi-cards-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+            .kpi-cards-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
             .kpi-box-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; display: flex; flex-direction: column; justify-content: space-between; min-height: 85px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
             .kpi-top-label { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
             .kpi-main-number { font-size: 24px; font-weight: 900; color: #0f172a; margin-top: 4px; }
@@ -965,9 +977,19 @@ export class SeasonDashboardView {
             
             /* RESPONSIVE */
             @media (max-width: 1024px) {
-              .kpi-cards-grid { grid-template-columns: repeat(2, 1fr); }
+              .kpi-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
               .purple-leaders-grid { grid-template-columns: 1fr; }
-              .clean-charts-grid { grid-template-columns: 1fr; }
+              .clean-charts-grid { grid-template-columns: minmax(0, 1fr); }
+            }
+            @media (max-width: 767px) {
+              .clean-dashboard-wrapper .dash-main-title { font-size: 20px !important; line-height: 1.25; }
+              .clean-dashboard-wrapper .dash-meta-line { font-size: 12px !important; line-height: 1.4; }
+              .clean-dashboard-wrapper .kpi-cards-grid { gap: 8px; margin-bottom: 12px; }
+              .clean-dashboard-wrapper .kpi-box-card { min-height: 72px; padding: 10px; }
+              .clean-dashboard-wrapper .kpi-top-label { font-size: 10px !important; letter-spacing: 0; }
+              .clean-dashboard-wrapper .kpi-main-number { font-size: 22px !important; line-height: 1.2; }
+              .clean-dashboard-wrapper .chart-legend-box { flex-wrap: wrap; }
+              .clean-dashboard-wrapper .clean-table-card { padding: 12px; }
             }
           </style>
 
@@ -1038,6 +1060,7 @@ export class SeasonDashboardView {
               </div>
             </div>
 
+            ${essentialMode?`</div><details class="v95-advanced-metrics" data-v95-advanced-metrics ${expanded?"open":""}><summary>${this.t("dashboard.v86.advancedMetrics")}</summary><div class="kpi-cards-grid">`:""}
             <div class="kpi-box-card">
               <div class="kpi-top-label">
                 <span>${this.t("dashboard.v86.offensiveRating")}</span>
@@ -1110,6 +1133,7 @@ export class SeasonDashboardView {
             </div>
           </div>
 
+          ${essentialMode?"</details>":""}
           <!-- HERO CARD PURPLE LÍDERES FIBA (Texto en blanco) -->
           <div class="purple-leaders-banner">
             <div class="purple-card-title">

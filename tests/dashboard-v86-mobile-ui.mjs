@@ -97,5 +97,42 @@ try {
   assert.ok(results.ca.header.includes("partits"),"Catalan game count");
   assert.ok(results.en.action.includes("Analysis"),"English game action");
   assert.ok(results.fr.header.includes("matchs"),"French game count");
-  console.log("PASS V86: iPhone dashboard language switch ES/CA/EN/FR");
+  // Reproduce production: render the real season dashboard inside the V95 shell.
+  for(const width of [320,390,430,768,1280]){
+    await page.setViewportSize({width,height:844});
+    const geometry=await page.evaluate(async()=>{
+      const {LayoutView}=await import("/views/LayoutView.js");
+      const {SeasonDashboardView}=await import("/views/SeasonDashboardView.js");
+      const {DataStore}=await import("/services/DataStore.js");
+      const {TranslationStore}=await import("/services/TranslationStore.js");
+      await TranslationStore.setLanguage("es");
+      document.getElementById("dashboard-i18n-fixture")?.remove();
+      document.getElementById("app").innerHTML=LayoutView.wrap("","dashboard","SUPERADMIN",null,null,true);
+      const root=document.getElementById("dashboard-content-area");
+      const view=new SeasonDashboardView(null,{canPreview:()=>true});
+      await view.render(root,DataStore.getActiveTeamId());
+      const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};};
+      const hub=rect(document.querySelector("[data-v95-experience-hub]"));
+      const dash=rect(root.querySelector(".clean-dashboard-wrapper"));
+      const advanced=root.querySelector("[data-v95-advanced-metrics]");
+      const summary=advanced.querySelector("summary");
+      const initiallyClosed=!advanced.open;
+      const basic=[...root.querySelectorAll(".kpi-cards-grid:first-of-type .kpi-box-card")].filter(e=>!advanced.contains(e));
+      const essentialCount=basic.length;
+      const firstGrid=rect(root.querySelector(".kpi-cards-grid"));
+      const basicCards=basic.map(rect);
+      summary.click();
+      const opened=advanced.open&&advanced.querySelectorAll(".kpi-box-card").length===6;
+      const allCards=[...root.querySelectorAll(".kpi-box-card")].map(rect);
+      return {hub,dash,firstGrid,basicCards,allCards,initiallyClosed,essentialCount,opened,ids:document.querySelectorAll("#dashboard-content-area").length,viewport:innerWidth};
+    });
+    assert.ok(geometry.hub.bottom<=geometry.dash.top+1,JSON.stringify(geometry));
+    assert.ok(Math.abs(geometry.hub.width-geometry.dash.width)<2,JSON.stringify(geometry));
+    assert.ok(geometry.dash.left>=-1&&geometry.dash.right<=geometry.viewport+1,JSON.stringify(geometry));
+    assert.equal(geometry.ids,1);
+    assert.equal(geometry.essentialCount,6);
+    assert.ok(geometry.initiallyClosed&&geometry.opened);
+    assert.ok(geometry.allCards.every(c=>c.left>=geometry.dash.left-1&&c.right<=geometry.dash.right+1&&c.width>0),JSON.stringify(geometry));
+  }
+  console.log("PASS V86/V95: real season dashboard layout, progressive metrics and four languages");
 } finally { await browser.close(); }
