@@ -51,3 +51,8 @@ assert.ok(!teamsOnly.some(g=>g.packageId&&g.items.some(i=>["team","players","gam
 assert.ok(teamsOnly.find(g=>g.titleKey==="player360.training.nav").items.some(i=>i.key==="training"));
 for(const key of ["profile","settings","privacy","dashboard","business"])assert.ok(!data.items.some(i=>i.key===key));
 console.log("PACKAGE_NAVIGATION_POLICY_OK");
+
+await import("./strict-license-navigation-v95.mjs");
+await import("./mobile-license-navigation-v95.mjs");
+await import("./essential-dashboard-v95.mjs");
+await import("./scoped-product-license-v95.mjs");
