@@ -5,14 +5,15 @@ create function iq_private.result_periods_valid_v95(p_periods jsonb,p_ours integ
 returns boolean language plpgsql immutable set search_path='' as $f$
 declare i integer:=0; r jsonb; a integer; b integer; ta integer:=0; tb integer:=0;
 begin
- if jsonb_typeof(p_periods) is distinct from 'array' or jsonb_array_length(p_periods) not between 4 and 16 then return false; end if;
+ if jsonb_typeof(p_periods) is distinct from 'array' then return false; end if;
+ if jsonb_array_length(p_periods) not between 4 and 16 then return false; end if;
  for r in select value from jsonb_array_elements(p_periods) loop
   i:=i+1;
   if jsonb_typeof(r->'team_score') is distinct from 'number' or jsonb_typeof(r->'opponent_score') is distinct from 'number'
     or (r->>'team_score') !~ '^[0-9]{1,3}$' or (r->>'opponent_score') !~ '^[0-9]{1,3}$'
     or (r->>'period_number') is distinct from (case when i<=4 then i else i-4 end)::text
-    or (r->>'period_type') is distinct from case when i<=4 then 'quarter' else 'overtime' end
-    or (r->>'is_overtime') is distinct from case when i<=4 then 'false' else 'true' end then return false; end if;
+    or (r->>'period_type') is distinct from (case when i<=4 then 'quarter' else 'overtime' end)
+    or (r->>'is_overtime') is distinct from (case when i<=4 then 'false' else 'true' end) then return false; end if;
   a:=(r->>'team_score')::integer;b:=(r->>'opponent_score')::integer;ta:=ta+a;tb:=tb+b;
  end loop;
  return ta=p_ours and tb=p_theirs;
