@@ -11,6 +11,7 @@ import { DataStore } from "../services/DataStore.js";
 import { TranslationStore } from "../services/TranslationStore.js";
 import { I18n } from "../services/I18nService.js";
 import { CORE_STATS_V87 } from "../locales/coreStatsV87.js";
+import {receivedBlocksTotalV95} from "../domain/stats/ReceivedBlocksV95.js";
 
 export class AdvancedStatsView {
   /**
@@ -298,7 +299,8 @@ export class AdvancedStatsView {
           efg: pEfgNum,
           valAvg: valAvgNum,
           astTo: astToNum,
-          tov: pTo
+          tov: pTo,
+          receivedBlocks: receivedBlocksTotalV95(activeStats)
         };
       });
 
@@ -311,6 +313,7 @@ export class AdvancedStatsView {
           valB = b.fullName.toLowerCase();
           return this.playerSortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA);
         }
+        if(this.playerSortField==="receivedBlocks"&&(valA==null||valB==null))return valA==null?(valB==null?0:1):-1;
         return this.playerSortAsc ? (Number(valA) - Number(valB)) : (Number(valB) - Number(valA));
       });
 
@@ -322,6 +325,7 @@ export class AdvancedStatsView {
           <td style="padding: 12px; text-align: center; font-weight: 900; color: #a855f7; font-size: 14px;">${p.valAvg.toFixed(1)}</td>
           <td style="padding: 12px; text-align: center; font-weight: 700; color: #166534;">${p.astTo.toFixed(1)}</td>
           <td style="padding: 12px; text-align: center; font-weight: 700; color: #dc2626;">${p.tov}</td>
+          <td data-received-blocks style="padding:12px;text-align:center;">${p.receivedBlocks??"N/D"}</td>
         </tr>
       `).join("");
 
@@ -367,6 +371,7 @@ export class AdvancedStatsView {
                 </span>
                 ${getSortArrow('tov', this.playerSortField, this.playerSortAsc)}
               </th>
+              <th class="th-sort-player" data-field="receivedBlocks" style="padding:12px;text-align:center;cursor:pointer;">${this.t("stats.v95.receivedBlocks")} ${getSortArrow('receivedBlocks',this.playerSortField,this.playerSortAsc)}</th>
             </tr>
           </thead>
           <tbody>${playerRows}</tbody>
@@ -385,6 +390,7 @@ export class AdvancedStatsView {
             <div><span style="font-size: 9px; font-weight: 800; color: #64748b; display: block;">${this.t("stats.v87.pirPerGame")}</span><strong style="color: #a855f7; font-size: 14px;">${p.valAvg.toFixed(1)}</strong></div>
             <div><span style="font-size: 9px; font-weight: 800; color: #64748b; display: block;">AST/TO</span><strong style="color: #166534; font-size: 14px;">${p.astTo.toFixed(1)}</strong></div>
           </div>
+          <div data-received-blocks style="font-size:12px;">${this.t("stats.v95.receivedBlocks")}: <strong>${p.receivedBlocks??"N/D"}</strong></div>
         </div>
       `).join("");
     }

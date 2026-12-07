@@ -21,6 +21,7 @@ const ACTION_ORDER = Object.freeze([
   "steals",
   "turnovers",
   "blocks_made",
+  "blocks_received",
   "fouls_committed",
   "fouls_drawn"
 ]);

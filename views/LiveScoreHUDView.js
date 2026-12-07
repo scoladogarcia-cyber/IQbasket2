@@ -1276,7 +1276,8 @@ export class LiveScoreHUDView {
         dreb,
         ast: useStored ? Number(existing.assists || 0) : 0,
         stl: useStored ? Number(existing.steals || 0) : 0,
-        blk: useStored ? Number(existing.blocks || existing.blocks_made || 0) : 0,
+        blk: useStored ? Number(existing.blocks_made ?? existing.blocks ?? 0) : 0,
+        blkReceived: useStored ? Number(existing.blocks_received ?? existing.blocksReceived ?? 0) : 0,
         tov: useStored ? Number(existing.turnovers || 0) : 0,
         fouls: useStored ? Number(existing.fouls_committed || 0) : 0,
         foulsDrawn: useStored ? Number(existing.fouls_drawn || 0) : 0
@@ -1298,6 +1299,7 @@ export class LiveScoreHUDView {
         else if (ev.action === "assists") { st.ast++; }
         else if (ev.action === "steals") { st.stl++; }
         else if (ev.action === "blocks_made") { st.blk++; }
+        else if (ev.action === "blocks_received") { st.blkReceived++; }
         else if (ev.action === "turnovers") { st.tov++; }
         else if (ev.action === "fouls_committed") { st.fouls++; }
         else if (ev.action === "fouls_drawn") { st.foulsDrawn++; }
@@ -1305,7 +1307,7 @@ export class LiveScoreHUDView {
     });
 
     let currentSumMin = 0;
-    let sumPts = 0, sumT2m = 0, sumT2a = 0, sumT3m = 0, sumT3a = 0, sumFtm = 0, sumFta = 0, sumReb = 0, sumAst = 0, sumFouls = 0, sumPir = 0;
+    let sumPts = 0, sumT2m = 0, sumT2a = 0, sumT3m = 0, sumT3a = 0, sumFtm = 0, sumFta = 0, sumReb = 0, sumAst = 0, sumFouls = 0, sumPir = 0, sumBlkReceived = 0;
 
     const rowsMarkup = convoked.map(p => {
       const st = playerStatsMap.get(p.id);
@@ -1320,13 +1322,14 @@ export class LiveScoreHUDView {
       sumReb += st.reb;
       sumAst += st.ast;
       sumFouls += st.fouls;
+      sumBlkReceived += st.blkReceived;
 
       const pir = BoxScoreCalculator ? (BoxScoreCalculator.calculatePlayerBoxScore({
         points: st.pts, fg2_made: st.t2m, fg2_attempted: st.t2a,
         fg3_made: st.t3m, fg3_attempted: st.t3a, ft_made: st.ftm, ft_attempted: st.fta,
         off_reb: st.oreb, def_reb: st.dreb, assists: st.ast, steals: st.stl,
-        blocks: st.blk, turnovers: st.tov, fouls_committed: st.fouls, fouls_drawn: st.foulsDrawn
-      }).pir || 0) : (st.pts + st.reb + st.ast + st.stl + st.blk + st.foulsDrawn - (st.t2a - st.t2m) - (st.t3a - st.t3m) - (st.fta - st.ftm) - st.tov - st.fouls);
+        blocks: st.blk, blocks_received: st.blkReceived, turnovers: st.tov, fouls_committed: st.fouls, fouls_drawn: st.foulsDrawn
+      }).pir || 0) : (st.pts + st.reb + st.ast + st.stl + st.blk + st.foulsDrawn - (st.t2a - st.t2m) - (st.t3a - st.t3m) - (st.fta - st.ftm) - st.tov - st.fouls - st.blkReceived);
 
       sumPir += pir;
 
@@ -1344,6 +1347,7 @@ export class LiveScoreHUDView {
           <td style="padding: 6px; text-align: center;">${st.ast}</td>
           <td style="padding: 6px; text-align: center; color: #ef4444;">${st.fouls}</td>
           <td style="padding: 6px; text-align: center; font-weight: 900; color: #a855f7;">${pir}</td>
+          <td data-acta-blocks-received style="padding: 6px; text-align:center;">${st.blkReceived}</td>
         </tr>
       `;
     }).join("");
@@ -1386,7 +1390,8 @@ export class LiveScoreHUDView {
                 <th style="padding: 10px; text-align: center;">REB</th>
                 <th style="padding: 10px; text-align: center;">AST</th>
                 <th style="padding: 10px; text-align: center; color: #ef4444;">FALTAS</th>
-                <th style="padding: 10px; text-align: center; color: #a855f7;">VAL FIBA</th>
+                <th style="padding: 10px; text-align: center; color: #a855f7;">PIR</th>
+                <th scope="col" style="padding:10px;text-align:center;" title="Tapones recibidos">TAP REC</th>
               </tr>
             </thead>
             <tbody>${rowsMarkup}</tbody>
@@ -1402,6 +1407,7 @@ export class LiveScoreHUDView {
                 <td style="padding: 12px 6px; text-align: center;">${sumAst}</td>
                 <td style="padding: 12px 6px; text-align: center; color: #ef4444;">${sumFouls}</td>
                 <td style="padding: 12px 6px; text-align: center; color: #a855f7;">${sumPir}</td>
+                <td data-acta-blocks-received-total style="padding:12px 6px;text-align:center;">${sumBlkReceived}</td>
               </tr>
             </tfoot>
           </table>
@@ -1505,7 +1511,7 @@ export class LiveScoreHUDView {
             steals: st.stl,
             blocks: st.blk,
             blocks_made: st.blk,
-            blocks_received: 0,
+            blocks_received: st.blkReceived,
             turnovers: st.tov,
             fouls_committed: st.fouls,
             fouls_drawn: st.foulsDrawn,
