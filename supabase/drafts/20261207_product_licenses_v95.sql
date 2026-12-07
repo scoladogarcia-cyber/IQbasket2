@@ -18,7 +18,7 @@ create table iq_private.saas_product_licenses_v95 (
  updated_at timestamptz not null default now(),
  created_by uuid references public.user_profiles(id) on delete set null,
  check (valid_until is null or valid_until>valid_from),
- check (source_type<>'BILLING' or valid_until is not null),
+ check (source_type<>'BILLING' or (valid_until is not null and source_subscription_id is not null)),
  check ((status='REVOKED')=(revoked_at is not null)),
  check (beneficiary_user_id is null or beneficiary_scope='ACCOUNT_MEMBERS')
 );
@@ -28,6 +28,31 @@ create index saas_product_licenses_v95_subject_idx on iq_private.saas_product_li
 create index saas_product_licenses_v95_beneficiary_idx on iq_private.saas_product_licenses_v95(beneficiary_user_id) where beneficiary_user_id is not null;
 create index saas_product_licenses_v95_subscription_idx on iq_private.saas_product_licenses_v95(source_subscription_id) where source_subscription_id is not null;
 create index saas_product_licenses_v95_creator_idx on iq_private.saas_product_licenses_v95(created_by) where created_by is not null;
+
+-- Central eligibility predicate used by identity and operation queries.
+create function iq_private.saas_eligible_products_v95(p_subject_type text,p_subject_id uuid,p_team_season_id uuid)
+returns table(product_id text,billing_account_id uuid)
+language sql stable security definer set search_path=''
+as $f$
+ select distinct l.product_id,a.id
+ from iq_private.saas_product_licenses_v95 l
+ join public.saas_billing_subjects bs on bs.id=l.billing_subject_id
+ join public.saas_billing_accounts a on a.id=bs.billing_account_id
+ where auth.uid() is not null and public.iq_account_is_active() is true
+ and a.status='ACTIVE' and l.status='ACTIVE' and l.revoked_at is null
+ and l.valid_from<=now() and (l.valid_until is null or l.valid_until>now())
+ and iq_private.saas_subject_covers(bs.id,p_subject_type,p_subject_id,p_team_season_id) is true
+ and (l.source_subscription_id is null or exists(select 1 from public.saas_subscriptions s where s.id=l.source_subscription_id and s.billing_account_id=a.id and iq_private.saas_subscription_effective(s.id) is true))
+ and (l.source_type<>'BILLING' or l.source_subscription_id is not null)
+ and (l.beneficiary_user_id is null or l.beneficiary_user_id=auth.uid())
+ and ((l.beneficiary_scope='ACCOUNT_MEMBERS' and iq_private.saas_account_member(a.id,auth.uid()) is true)
+ or (l.beneficiary_scope='AUTHORIZED_STAFF' and iq_private.saas_user_is_staff(auth.uid(),p_subject_type,p_subject_id,p_team_season_id) is true)
+ or l.beneficiary_scope='ALL_AUTHORIZED')
+ and ((p_subject_type='TEAM' and l.product_id in ('TEAMS','COACHES'))
+ or (p_subject_type='CLUB' and l.product_id in ('TEAMS','COACHES'))
+ or (p_subject_type='PLAYER' and l.product_id in ('PLAYERS','FAMILIES')));
+$f$;
+revoke all on function iq_private.saas_eligible_products_v95(text,uuid,uuid) from public,anon,authenticated;
 
 -- Self-only, narrow read. No user/account override parameter. No billing IDs,
 -- prices or other users' information returned. Validate the season before using
@@ -75,25 +100,7 @@ begin
  else
   select coalesce(jsonb_agg(q.product_id order by q.product_id),'[]'::jsonb) into v_ids
   from (
-   select distinct l.product_id
-   from iq_private.saas_product_licenses_v95 l
-   join public.saas_billing_subjects bs on bs.id=l.billing_subject_id
-   join public.saas_billing_accounts a on a.id=bs.billing_account_id
-   where a.status='ACTIVE' and l.status='ACTIVE' and l.revoked_at is null
-     and l.valid_from<=now() and (l.valid_until is null or l.valid_until>now())
-     and iq_private.saas_subject_covers(bs.id,v_type,p_subject_id,p_team_season_id) is true
-     and (l.source_subscription_id is null or exists (
-      select 1 from public.saas_subscriptions s where s.id=l.source_subscription_id
-       and s.billing_account_id=a.id and iq_private.saas_subscription_effective(s.id) is true
-     ))
-     and (l.beneficiary_user_id is null or l.beneficiary_user_id=v_user)
-     and (
-       (l.beneficiary_scope='ACCOUNT_MEMBERS' and iq_private.saas_account_member(a.id,v_user) is true)
-       or (l.beneficiary_scope='AUTHORIZED_STAFF' and iq_private.saas_user_is_staff(v_user,v_type,p_subject_id,p_team_season_id) is true)
-       or l.beneficiary_scope='ALL_AUTHORIZED'
-     )
-     and ((v_type in ('TEAM','CLUB') and l.product_id in ('TEAMS','COACHES'))
-       or (v_type='PLAYER' and l.product_id in ('PLAYERS','FAMILIES')))
+   select distinct e.product_id from iq_private.saas_eligible_products_v95(v_type,p_subject_id,p_team_season_id) e
   ) q;
  end if;
  return jsonb_build_object('status','VERIFIED','globalSuperadmin',v_admin,

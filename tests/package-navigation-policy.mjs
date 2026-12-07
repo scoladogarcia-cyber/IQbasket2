@@ -60,3 +60,6 @@ await import("./scoped-product-license-v95.mjs");
 await import("./quick-actions-v95.mjs");
 
 await import("./license-admin-v95.mjs");
+
+await import("./product-operation-v95.mjs");
+await import("./product-operation-sql-v95.mjs");

@@ -10,5 +10,6 @@ end;
 $guard$;
 drop function public.iq_saas_product_ids_v95(text,uuid,uuid);
 drop function iq_private.saas_product_ids_v95(text,uuid,uuid);
+drop function iq_private.saas_eligible_products_v95(text,uuid,uuid);
 drop table iq_private.saas_product_licenses_v95;
 commit;
