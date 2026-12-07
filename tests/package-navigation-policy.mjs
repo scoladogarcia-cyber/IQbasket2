@@ -65,3 +65,5 @@ await import("./product-operation-v95.mjs");
 await import("./product-operation-sql-v95.mjs");
 
 await import("./essential-guide-quick-training-v95.mjs");
+
+await import("./period-presets-v95.mjs");

@@ -47,3 +47,9 @@
 #app .v95-quick-actions {display:flex;flex-wrap:wrap;gap:8px}
 #app .v95-quick-actions a {display:flex;align-items:center;justify-content:center;flex:1 1 155px;min-height:44px;padding:10px 12px;border:1px solid #c4b5fd;border-radius:10px;background:var(--iq-state-selected-bg);color:var(--iq-state-selected-fg);font-weight:700;text-decoration:none}
 #app .v95-quick-actions a:focus-visible {outline:3px solid #7451b8;outline-offset:3px}
+
+#app .v95-period-presets {grid-column:1/-1;flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#app .v95-period-presets button {min-height:44px;background:white;color:var(--iq-state-selected-fg);border:1px solid #c4b5fd;padding:8px 10px;font-size:13px;flex:1 1 auto}
+#app .v95-period-presets button[aria-pressed=true] {background:var(--iq-state-selected-bg);color:var(--iq-state-selected-fg);font-weight:750}
+#app .v95-period-presets button:disabled {background:var(--iq-state-disabled-bg);color:var(--iq-state-disabled-fg);opacity:1;cursor:default}
+#app .v95-period-presets small {flex-basis:100%}

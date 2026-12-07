@@ -26,3 +26,9 @@ assert.equal(openQuickIntentV95({...root,isConnected:false},quickIntentV95("game
 assert.equal(openQuickIntentV95(root,{selector:"#btn-create-game"},yes,scope),false);
 for(const l of ["ca","en","fr"])assert.deepEqual(Object.keys(QUICK_ACTION_V95[l]),Object.keys(QUICK_ACTION_V95.es));
 console.log("QUICK_ACTIONS_V95_OK");
+
+let guided=0;
+const guidedRoot={isConnected:true,querySelector:s=>s==="#btn-create-game-guided"?{disabled:false,getAttribute:()=>null,click:()=>guided++}:button};
+assert.equal(openQuickIntentV95(guidedRoot,quickIntentV95("games","new"),yes,scope),true);
+assert.equal(guided,1);
+assert.equal(clicked,1);

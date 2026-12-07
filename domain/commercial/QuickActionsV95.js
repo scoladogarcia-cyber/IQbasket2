@@ -19,7 +19,7 @@ export function quickIntentV95(route,id){
 }
 export function openQuickIntentV95(root,intent,auth,scope){
  if(!intent||!actions.includes(intent)||!allowed(auth,intent,scope)||!root?.isConnected)return false;
- const button=root.querySelector(intent.selector);
+ const button=(intent.key==="game"?root.querySelector("#btn-create-game-guided"):null)||root.querySelector(intent.selector);
  if(!button||button.disabled||button.getAttribute("aria-disabled")==="true")return false;
  // Reuse the normal click path; it performs existing frozen-season and
  // resource checks. This only opens a form, never clicks Save.

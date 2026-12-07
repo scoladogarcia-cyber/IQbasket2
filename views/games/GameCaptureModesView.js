@@ -11,6 +11,8 @@ import { DataStore } from "../../services/DataStore.js";
 import { GameDeletionServiceV40 } from "../../services/games/GameDeletionServiceV40.js";
 import { GameLiveEditorView } from "../GameLiveEditorView.js";
 import { LiveGameSetupV39View } from "./LiveGameSetupV39View.js";
+import { I18n } from "../../services/I18nService.js";
+import { PERIOD_CAPTURE_V95 } from "../../locales/periodCaptureV95.js";
 
 function modeButtonStyle(kind = "quick") {
   const styles = {
@@ -55,6 +57,29 @@ export class GameCaptureModesView extends GameLiveEditorView {
     this._decorateConfirmedDeletion(container, teamId);
     this._decorateCaptureModes(container, teamId);
     this._decorateNewLiveGame(container, teamId);
+    this._decorateGuidedNewGame(container, teamId);
+  }
+
+  /** Open the existing fast-button editor, not an alternative save pipeline. */
+  _decorateGuidedNewGame(container, teamId) {
+    const source=container.querySelector("#btn-create-game");
+    if(!source)return;
+    const context={teamId,teamSeasonId:DataStore.getActiveTeamSeasonId?.(teamId)};
+    const allowed=()=>Boolean(context.teamSeasonId&&!this._isTeamSeasonFrozen(teamId)
+      &&this.auth?.can?.(Permission.CREATE_GAME,context)===true
+      &&this.auth?.canPreview?.(Permission.CREATE_GAME,context)===true);
+    if(!allowed())return;
+    const copy=PERIOD_CAPTURE_V95[I18n.getLocale?.()]||PERIOD_CAPTURE_V95.es;
+    const button=document.createElement("button");
+    button.type="button";button.id="btn-create-game-guided";
+    button.textContent=copy.guided;button.title=copy.guidedHint;
+    button.setAttribute("style",modeButtonStyle("quick"));
+    source.before(button);
+    button.addEventListener("click",()=>{
+      if(!allowed()||!source.isConnected||source.disabled||source.getAttribute("aria-disabled")==="true")return;
+      source.click();
+      container.querySelector("#btn-mode-fast")?.click();
+    });
   }
 
   /**

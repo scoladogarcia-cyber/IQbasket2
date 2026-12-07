@@ -13,6 +13,7 @@ import {observed} from "../../domain/commercial/PackageDashboardMetrics.js";
 import {essentialDashboard} from "../../domain/commercial/EssentialDashboardV95.js";
 import {renderEssentialDashboard,essentialCopy} from "./EssentialDashboardV95View.js";
 import {renderPeriodGuideV95} from "./PeriodGuideV95View.js";
+import {renderPeriodPresetsV95,bindPeriodPresetsV95} from "./PeriodPresetsV95View.js";
 import {quickActionsV95} from "../../domain/commercial/QuickActionsV95.js";
 import {QUICK_ACTION_V95} from "../../locales/quickActionV95.js";
 import {shotCourtThreePointPath} from "../../domain/analytics/ShotCourtGeometry.js";
@@ -115,7 +116,7 @@ export async function renderPackageHome(container,route,auth,context={}){
   const select=id!=="TEAMS"&&id!=="FAMILIES"&&!(id==="COACHES"&&state.coachScope==="mine")&&players.length?`<label>${t("player")}<select name="playerId">${id==="COACHES"?`<option value="">${t("all")}</option>`:""}${players.map(p=>{const pid=p.player_id??p.id;return `<option value="${esc(pid)}" ${String(pid)===String(selected)?"selected":""}>${esc(name(p)||dict.choosePlayer)}</option>`;}).join("")}</select></label>`:"";
   const seasons=id==="FAMILIES"&&data?.seasons?.length?`<label>${t("season")}<select name="familySeasonId"><option value="">${t("all")}</option>${data.seasons.map(s=>`<option value="${esc(s.team_season_id)}" ${String(s.team_season_id)===state.familySeasonId?"selected":""}>${esc([s.team_name,s.season_name].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`:"";
   const coach=id==="COACHES"?`<label>${t("coachScope")}<select name="coachScope"><option value="active" ${state.coachScope==="active"?"selected":""}>${t("activeTeam")}</option><option value="mine" ${state.coachScope==="mine"?"selected":""}>${t("mySessions")}</option></select></label>`:"";
-  return `<form class="iq-pd-filters">${coach}${select}${seasons}<label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${id==="PLAYERS"?`<label>${t("valuation")}<select name="field"><option value="pir" ${state.field==="pir"?"selected":""}>PIR</option><option value="efficiency" ${state.field==="efficiency"?"selected":""}>FIBA (EFF)</option></select></label>`:""}<button type="submit">${t("apply")}</button></form>`;
+  return `<form class="iq-pd-filters">${coach}${select}${seasons}<label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${id==="PLAYERS"?`<label>${t("valuation")}<select name="field"><option value="pir" ${state.field==="pir"?"selected":""}>PIR</option><option value="efficiency" ${state.field==="efficiency"?"selected":""}>FIBA (EFF)</option></select></label>`:""}${renderPeriodPresetsV95(locale,state.from,state.to)}<button type="submit">${t("apply")}</button></form>`;
  }
  function familySelector(data){
   if((id!=="FAMILIES"&&!(id==="PLAYERS"&&data?.history))||!data?.players?.length)return "";
@@ -150,7 +151,9 @@ export async function renderPackageHome(container,route,auth,context={}){
   container.querySelectorAll("[data-family-page]").forEach(button=>button.addEventListener("click",()=>{familyPage+=Number(button.dataset.familyPage);familyMenuOpen=true;show(data,error,loading);}));
   container.querySelectorAll("[data-family-player]").forEach(button=>button.addEventListener("click",()=>{state={...state,playerId:button.dataset.familyPlayer,familySeasonId:""};familyMenuOpen=false;void load();}));
   container.querySelector("[data-retry-dashboard]")?.addEventListener("click",()=>void load());
-  container.querySelector("form.iq-pd-filters:not([data-progress-form])")?.addEventListener("submit",event=>{
+  const filterForm=container.querySelector("form.iq-pd-filters:not([data-progress-form])");
+  bindPeriodPresetsV95(filterForm);
+  filterForm?.addEventListener("submit",event=>{
    event.preventDefault();const f=new FormData(event.currentTarget);
    const nextPlayer=String(f.get("playerId")??(id==="FAMILIES"?last?.player?.player_id??state.playerId:state.playerId));
    const oldPlayer=String(last?.player?.player_id??last?.player?.id??state.playerId);
