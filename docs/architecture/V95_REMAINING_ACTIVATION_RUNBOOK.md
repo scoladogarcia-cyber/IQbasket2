@@ -16,3 +16,6 @@ Added three exact-source guarded read routines (game play-state, capture rebase 
 
 ## Continuous integration
 The general CI workflow runs every committed `tests/*-v95.mjs` contract before building, fails if fewer than 19 are present, and does not connect to production. Successful Node contracts do not replace the isolated PostgreSQL rehearsal, real-schema rollback rehearsal, browser acceptance, restore verification or endpoint review. Keep strict activation OFF until all release gates are satisfied.
+
+## RPC inventory drift check
+The 61-function lexical inventory was compared again with production after the received-block write fix. Two fingerprints changed as expected (manual BoxScore and core BoxScore correction); both remain REVIEW_REQUIRED. The inventory baseline records their current deployed fingerprints. Run `node scripts/prepare-v95-rpc-drift-check.mjs > rpc-drift.sql` and execute the generated SELECT-only SQL through an authorized operator. A nonzero drift count requires review. Zero is not commercial authorization approval: indirect dependencies, storage, views and other API paths still require independent review. This tool emits no sporting rows and does not connect to production.
