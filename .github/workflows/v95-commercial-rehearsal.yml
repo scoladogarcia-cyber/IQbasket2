@@ -1,0 +1,39 @@
+name: V95 commercial PostgreSQL rehearsal
+on:
+  push:
+    branches:
+      - feature/v95-essential-modular-licenses
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'supabase/drafts/*v95*'
+      - 'tests/sql/v95-*'
+      - '.github/workflows/v95-commercial-rehearsal.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test-only
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply exact draft SQL to isolated PostgreSQL with synthetic fixtures
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          for file in tests/sql/v95-commercial-fixture.sql supabase/drafts/20261207_product_licenses_v95.sql supabase/drafts/20261207_license_admin_v95.sql supabase/drafts/20261207_product_operations_v95.sql tests/sql/v95-commercial-assertions.sql; do
+            echo "Testing $file"
+            docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$file"
+          done

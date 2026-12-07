@@ -1,0 +1,33 @@
+-- Synthetic-only PostgreSQL baseline. Not production DDL or data.
+-- Stubs deliberately emulate the broader legacy access helper.
+create role anon nologin;
+create role authenticated nologin;
+create schema auth;
+create schema iq_private;
+grant usage on schema auth,iq_private to authenticated,anon;
+create function auth.uid() returns uuid language sql stable as $f$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid; $f$;
+create table public.user_profiles(id uuid primary key,active boolean not null,global_role text);
+create table public.clubs(id uuid primary key);
+create table public.teams(id uuid primary key,club_id uuid references public.clubs(id));
+create table public.team_seasons(id uuid primary key,team_id uuid references public.teams(id),season_id uuid);
+create table public.players(id uuid primary key);
+create table public.team_season_memberships(user_id uuid,team_season_id uuid,function_role text,status text,valid_from timestamptz,valid_until timestamptz);
+create table public.club_season_memberships(user_id uuid,club_id uuid,season_id uuid,function_role text,status text,valid_from timestamptz,valid_until timestamptz);
+create table public.test_player_links(user_id uuid,player_id uuid,active boolean);
+create table public.test_participation(player_id uuid,team_season_id uuid);
+create table public.saas_billing_accounts(id uuid primary key,status text,display_name text);
+create table public.saas_billing_subjects(id uuid primary key,billing_account_id uuid references public.saas_billing_accounts(id),subject_type text,player_id uuid,team_id uuid,club_id uuid,status text,valid_from timestamptz,valid_until timestamptz);
+create table public.saas_billing_account_members(billing_account_id uuid,user_id uuid,status text);
+create table public.saas_subscriptions(id uuid primary key,billing_account_id uuid references public.saas_billing_accounts(id),plan_id uuid,active boolean);
+create table public.saas_entitlement_catalog(code text primary key,value_type text,is_active boolean);
+create table public.saas_plan_entitlements(plan_id uuid,entitlement_code text,beneficiary_scope text,boolean_value boolean);
+create table public.saas_entitlement_overrides(billing_account_id uuid,entitlement_code text,beneficiary_scope text,boolean_value boolean,valid_from timestamptz,valid_until timestamptz);
+create table public.saas_entitlement_grants(id uuid primary key default gen_random_uuid(),billing_account_id uuid,entitlement_code text,subject_type text,player_id uuid,team_id uuid,club_id uuid,beneficiary_scope text,boolean_value boolean,status text,valid_from timestamptz,valid_until timestamptz,created_at timestamptz default now());
+create function public.iq_account_is_active() returns boolean language sql stable security definer set search_path='' as $f$ select exists(select 1 from public.user_profiles where id=auth.uid() and active); $f$;
+create function public.iq_v3_is_global_superadmin() returns boolean language sql stable security definer set search_path='' as $f$ select exists(select 1 from public.user_profiles where id=auth.uid() and active and global_role='SUPERADMIN'); $f$;
+create function public.iq_v3_player_participated_in_team_season(p uuid,s uuid) returns boolean language sql stable security definer set search_path='' as $f$ select exists(select 1 from public.test_participation where player_id=p and team_season_id=s); $f$;
+create function iq_private.saas_user_can_access_subject(u uuid,t text,s uuid,ts uuid) returns boolean language sql stable security definer set search_path='' as $f$ select public.iq_account_is_active() and (public.iq_v3_is_global_superadmin() or (t='TEAM' and exists(select 1 from public.team_season_memberships m join public.team_seasons x on x.id=m.team_season_id where m.user_id=u and x.team_id=s)) or (t='PLAYER' and exists(select 1 from public.test_player_links where user_id=u and player_id=s and active)) or (t='CLUB' and exists(select 1 from public.club_season_memberships where user_id=u and club_id=s))); $f$;
+create function iq_private.saas_subject_covers(b uuid,t text,s uuid,ts uuid) returns boolean language sql stable security definer set search_path='' as $f$ select exists(select 1 from public.saas_billing_subjects x where x.id=b and x.status='ACTIVE' and x.valid_from<=now() and (x.valid_until is null or x.valid_until>now()) and ((t='TEAM' and x.subject_type='TEAM' and x.team_id=s) or (t='PLAYER' and x.subject_type='PLAYER' and x.player_id=s) or (t='CLUB' and x.subject_type='CLUB' and x.club_id=s))); $f$;
+create function iq_private.saas_subscription_effective(s uuid) returns boolean language sql stable security definer set search_path='' as $f$ select exists(select 1 from public.saas_subscriptions x join public.saas_billing_accounts a on a.id=x.billing_account_id where x.id=s and x.active and a.status='ACTIVE'); $f$;
+create function iq_private.saas_account_member(a uuid,u uuid) returns boolean language sql stable security definer set search_path='' as $f$ select exists(select 1 from public.saas_billing_account_members where billing_account_id=a and user_id=u and status='ACTIVE'); $f$;
+revoke execute on all functions in schema iq_private from public,anon,authenticated;

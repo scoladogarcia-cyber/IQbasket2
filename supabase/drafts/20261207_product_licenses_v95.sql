@@ -29,6 +29,40 @@ create index saas_product_licenses_v95_beneficiary_idx on iq_private.saas_produc
 create index saas_product_licenses_v95_subscription_idx on iq_private.saas_product_licenses_v95(source_subscription_id) where source_subscription_id is not null;
 create index saas_product_licenses_v95_creator_idx on iq_private.saas_product_licenses_v95(created_by) where created_by is not null;
 
+-- Deliberately do not use historical legacy profile assignments for strict
+-- product eligibility. Active team/club membership must match the exact season.
+create function iq_private.saas_context_membership_v95(p_type text,p_subject uuid,p_team_season uuid,p_staff_only boolean)
+returns boolean language sql stable security definer set search_path=''
+as $f$
+ select auth.uid() is not null and public.iq_account_is_active() is true and (
+ exists (
+  select 1 from public.team_season_memberships m
+  join public.team_seasons ts on ts.id=m.team_season_id
+  join public.teams t on t.id=ts.team_id
+  where m.user_id=auth.uid() and m.status='ACTIVE'
+   and (m.valid_from is null or m.valid_from<=now())
+   and (m.valid_until is null or m.valid_until>now())
+   and (not p_staff_only or m.function_role in ('ADMIN','COORDINADOR','DIRECTOR_DEPORTIVO','ENTRENADOR','AYUDANTE','ANALISTA','PREPARADOR_FISICO'))
+   and ((p_type='TEAM' and ts.id=p_team_season and t.id=p_subject)
+     or (p_type='PLAYER' and ts.id=p_team_season and public.iq_v3_player_participated_in_team_season(p_subject,ts.id))
+     or (p_type='CLUB' and p_team_season is null and t.club_id=p_subject))
+ ) or exists (
+  select 1 from public.club_season_memberships m
+  where m.user_id=auth.uid() and m.status='ACTIVE'
+   and (m.valid_from is null or m.valid_from<=now())
+   and (m.valid_until is null or m.valid_until>now())
+   and (not p_staff_only or m.function_role in ('ADMIN','COORDINADOR','DIRECTOR_DEPORTIVO','ENTRENADOR','AYUDANTE','ANALISTA','PREPARADOR_FISICO'))
+   and ((p_type='CLUB' and p_team_season is null and m.club_id=p_subject)
+    or exists (
+      select 1 from public.team_seasons ts join public.teams t on t.id=ts.team_id
+      where ts.id=p_team_season and t.club_id=m.club_id and ts.season_id=m.season_id
+       and ((p_type='TEAM' and t.id=p_subject)
+        or (p_type='PLAYER' and public.iq_v3_player_participated_in_team_season(p_subject,ts.id)))
+    ))
+ ));
+$f$;
+revoke all on function iq_private.saas_context_membership_v95(text,uuid,uuid,boolean) from public,anon,authenticated;
+
 -- Central eligibility predicate used by identity and operation queries.
 create function iq_private.saas_eligible_products_v95(p_subject_type text,p_subject_id uuid,p_team_season_id uuid)
 returns table(product_id text,billing_account_id uuid)
@@ -42,11 +76,12 @@ as $f$
  and a.status='ACTIVE' and l.status='ACTIVE' and l.revoked_at is null
  and l.valid_from<=now() and (l.valid_until is null or l.valid_until>now())
  and iq_private.saas_subject_covers(bs.id,p_subject_type,p_subject_id,p_team_season_id) is true
+ and (p_subject_type='PLAYER' or iq_private.saas_context_membership_v95(p_subject_type,p_subject_id,p_team_season_id,false) is true)
  and (l.source_subscription_id is null or exists(select 1 from public.saas_subscriptions s where s.id=l.source_subscription_id and s.billing_account_id=a.id and iq_private.saas_subscription_effective(s.id) is true))
  and (l.source_type<>'BILLING' or l.source_subscription_id is not null)
  and (l.beneficiary_user_id is null or l.beneficiary_user_id=auth.uid())
  and ((l.beneficiary_scope='ACCOUNT_MEMBERS' and iq_private.saas_account_member(a.id,auth.uid()) is true)
- or (l.beneficiary_scope='AUTHORIZED_STAFF' and iq_private.saas_user_is_staff(auth.uid(),p_subject_type,p_subject_id,p_team_season_id) is true)
+ or (l.beneficiary_scope='AUTHORIZED_STAFF' and iq_private.saas_context_membership_v95(p_subject_type,p_subject_id,p_team_season_id,true) is true)
  or l.beneficiary_scope='ALL_AUTHORIZED')
  and ((p_subject_type='TEAM' and l.product_id in ('TEAMS','COACHES'))
  or (p_subject_type='CLUB' and l.product_id in ('TEAMS','COACHES'))
