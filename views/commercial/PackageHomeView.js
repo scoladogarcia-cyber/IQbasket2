@@ -12,6 +12,8 @@ import {getPlayerValuation,setPlayerValuation} from "../PlayerValuationPreferenc
 import {observed} from "../../domain/commercial/PackageDashboardMetrics.js";
 import {essentialDashboard} from "../../domain/commercial/EssentialDashboardV95.js";
 import {renderEssentialDashboard,essentialCopy} from "./EssentialDashboardV95View.js";
+import {quickActionsV95} from "../../domain/commercial/QuickActionsV95.js";
+import {QUICK_ACTION_V95} from "../../locales/quickActionV95.js";
 import {shotCourtThreePointPath} from "../../domain/analytics/ShotCourtGeometry.js";
 const labels={team:"team",players:"players",games:"games",lineups:"lineups",advanced:"advanced_stats",heatmap:"heatmap_analysis",reports:"reports",training:"player360.training.nav",comparator:"comparator",ask:"ask_ai",passport:"player_passport",nutrition:"player360.nutrition.nav",family:"family_workspace","family-advisor":"family_advisor",player360:"player360"};
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
@@ -122,12 +124,19 @@ export async function renderPackageHome(container,route,auth,context={}){
   const choices=players.slice(familyPage*10,familyPage*10+10);
   return `<details class="iq-pd-athletes" ${familyMenuOpen?"open":""}><summary>${t("chooseAthlete")}: <strong>${esc(name(data.player)||"")}</strong></summary><div class="iq-pd-athlete-list">${choices.map(p=>{const pid=String(p.player_id??p.id);return `<button type="button" data-family-player="${esc(pid)}" aria-pressed="${pid===selected}">${esc(name(p)||dict.choosePlayer)}</button>`;}).join("")}</div>${pages>1?`<div class="iq-pd-pagination"><button type="button" data-family-page="-1" ${familyPage===0?"disabled":""}>${t("previousPage")}</button><span>${t("page")} ${familyPage+1}/${pages}</span><button type="button" data-family-page="1" ${familyPage===pages-1?"disabled":""}>${t("nextPage")}</button></div>`:""}</details>`;
  }
+ function renderQuickActions(data){
+  if(data?.review||data?.empty)return "";
+  const available=quickActionsV95(id,auth,context);
+  if(!available.length)return "";
+  const copy=QUICK_ACTION_V95[locale]||QUICK_ACTION_V95.es;
+  return `<section class="iq-pd-card" data-v95-quick-actions><h2>${esc(copy.title)}</h2><div class="v95-quick-actions">${available.map(a=>`<a href="${esc(a.href)}">${esc(copy[a.key])}</a>`).join("")}</div></section>`;
+ }
  function show(data,error=false,loading=false){
   if(!current())return;
   const scope=data?.scope||service.activeScope();
   const header=data?.history?[name(data?.player)]:id==="FAMILIES"?[name(data?.player),data?.review?scope.teamName:data?.player?.team_name,data?.review?scope.seasonName:data?.player?.season_name]:id==="COACHES"&&state.coachScope==="mine"?[dict.mySessions]:[scope.teamName,scope.seasonName,id==="PLAYERS"?name(data?.player):""];
   container.innerHTML=styles+`<section class="iq-pd" data-package-dashboard="${id}"><header class="iq-pd-hero"><p>${translate(pkg.titleKey)}</p><h1>${t(id.toLowerCase())}</h1><p>${esc(header.filter(Boolean).join(" · "))}</p></header>
-  <p class="iq-pd-note">${data?.history?esc(data.review?dict.familyReview:progressCopy.scope):t(id==="FAMILIES"?(data?.review?"familyReview":"familyNote"):id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${familySelector(data||last)}${filters(data||last)}
+  <p class="iq-pd-note">${data?.history?esc(data.review?dict.familyReview:progressCopy.scope):t(id==="FAMILIES"?(data?.review?"familyReview":"familyNote"):id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${data&&!error&&!loading?renderQuickActions(data):""}${familySelector(data||last)}${filters(data||last)}
   <div role="status" aria-live="polite">${loading?t(data?"loadingDetails":"loading"):error?t(error==="period"?"invalidPeriod":error==="timeout"?"loadTimedOut":"unavailable"):data?.partial?t("partial"):""}</div>
   ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${data&&!error?(data.history?`<div data-individual-progress></div>${!data.review&&!data.historyOnly?`<details class="iq-pd-card"><summary>${esc(progressCopy.details)} · ${esc(scope.teamName||"")} ${esc(scope.seasonName||"")}</summary>${renderBody(data)}</details>`:""}`:` ${["PLAYERS","FAMILIES"].includes(id)&&!data.empty?`<p class="iq-pd-note" role="status">${esc(progressCopy.unavailable)}</p>`:""}${renderEssentialBody(data)}`):""}${data&&!error&&!data.review?links(data):""}</section>`;
   if(data?.history&&!error){

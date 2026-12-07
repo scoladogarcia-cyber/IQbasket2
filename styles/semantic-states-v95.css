@@ -1,0 +1,49 @@
+/** V95: state is communicated by a label/icon, a contrasting background and
+ * the control's accessible state. Never strike through app text to show state.
+ * Keep actual link underlines and focus outlines intact.
+ */
+:root {
+ --iq-state-completed-bg: var(--color-success-bg,#dcfce7);
+ --iq-state-completed-fg: #166534;
+ --iq-state-pending-bg: var(--color-warning-bg,#fef3c7);
+ --iq-state-pending-fg: #92400e;
+ --iq-state-progress-bg: var(--color-info-bg,#dbeafe);
+ --iq-state-progress-fg: #1e40af;
+ --iq-state-attention-bg: var(--color-danger-bg,#fee2e2);
+ --iq-state-attention-fg: #991b1b;
+ --iq-state-disabled-bg: #f1f5f9;
+ --iq-state-disabled-fg: #475569;
+ --iq-state-selected-bg: #ede9fe;
+ --iq-state-selected-fg: #4c1d95;
+}
+#app :is(s,del,strike,[data-iq-state]) {
+ text-decoration-line: none !important;
+}
+#app :is(s,del,strike) {
+ background: var(--iq-state-attention-bg);
+ color: var(--iq-state-attention-fg);
+ border-radius: 4px;
+ padding-inline: .2em;
+}
+#app [data-iq-state] {
+ border-radius: var(--radius-sm,6px);
+ padding: .3em .55em;
+ font-weight: 600;
+ overflow-wrap: anywhere;
+}
+#app [data-iq-state="completed"] {background:var(--iq-state-completed-bg);color:var(--iq-state-completed-fg)}
+#app [data-iq-state="pending"] {background:var(--iq-state-pending-bg);color:var(--iq-state-pending-fg)}
+#app [data-iq-state="progress"] {background:var(--iq-state-progress-bg);color:var(--iq-state-progress-fg)}
+#app [data-iq-state="attention"] {background:var(--iq-state-attention-bg);color:var(--iq-state-attention-fg)}
+#app [data-iq-state="disabled"] {background:var(--iq-state-disabled-bg);color:var(--iq-state-disabled-fg)}
+#app [data-iq-state="selected"] {background:var(--iq-state-selected-bg);color:var(--iq-state-selected-fg)}
+#app .v93-check {
+ padding: 8px; border-radius: var(--radius-sm,6px);
+ min-height:44px;
+}
+#app .v93-check:has(input:checked) {background:var(--iq-state-selected-bg);color:var(--iq-state-selected-fg)}
+#app .v93-check, #app .v93-check span {text-decoration-line:none!important}
+#app .v93-status {display:inline-block;width:fit-content;margin-inline-start:6px}
+#app .v95-quick-actions {display:flex;flex-wrap:wrap;gap:8px}
+#app .v95-quick-actions a {display:flex;align-items:center;justify-content:center;flex:1 1 155px;min-height:44px;padding:10px 12px;border:1px solid #c4b5fd;border-radius:10px;background:var(--iq-state-selected-bg);color:var(--iq-state-selected-fg);font-weight:700;text-decoration:none}
+#app .v95-quick-actions a:focus-visible {outline:3px solid #7451b8;outline-offset:3px}

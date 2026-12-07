@@ -22,6 +22,7 @@ import { PermissionService, Permission, UserRole } from "./security/PermissionSe
 import { ROUTE_PERMISSIONS } from "./security/permissions.js";
 import { PACKAGE_HOME_ROUTES } from "./config/package-navigation.config.js";
 import { resolvePackageNavigation } from "./domain/commercial/PackageNavigationPolicy.js";
+import {quickIntentV95,openQuickIntentV95} from "./domain/commercial/QuickActionsV95.js";
 import { AccountAccessError, AccountStatus, assertAccountActive } from "./security/accountStatus.js";
 import { LazyViewRegistry } from "./services/LazyViewRegistry.js";
 
@@ -902,7 +903,13 @@ export class IQBasketApp {
       case "partidos":
       case "game": {
         const view = await this.lazyViews.get("liveeditor");
-        await view.render(contentArea, this.routeParams.id, this.teamId);
+        const intent=quickIntentV95(route,this.routeParams.id);
+        await view.render(contentArea, intent?null:this.routeParams.id, this.teamId);
+        if(intent&&this.currentRoute===route&&this.routeParams.id==="new"){
+          openQuickIntentV95(document.getElementById(contentArea),intent,this.permissionService,dashboardContext);
+          this.routeParams.id=null;
+          window.history.replaceState(window.history.state,"","#/"+intent.route);
+        }
         break;
       }
 
@@ -949,6 +956,12 @@ export class IQBasketApp {
       case "desarrollo": {
         const view = await this.lazyViews.get("training");
         await view.render(contentArea, this.teamId);
+        const intent=quickIntentV95(route,this.routeParams.id);
+        if(intent&&this.currentRoute===route&&this.routeParams.id==="new"){
+          openQuickIntentV95(document.getElementById(contentArea),intent,this.permissionService,dashboardContext);
+          this.routeParams.id=null;
+          window.history.replaceState(window.history.state,"","#/"+intent.route);
+        }
         break;
       }
 

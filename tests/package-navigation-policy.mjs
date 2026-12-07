@@ -56,3 +56,5 @@ await import("./strict-license-navigation-v95.mjs");
 await import("./mobile-license-navigation-v95.mjs");
 await import("./essential-dashboard-v95.mjs");
 await import("./scoped-product-license-v95.mjs");
+
+await import("./quick-actions-v95.mjs");
