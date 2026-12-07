@@ -5,7 +5,7 @@ alter table public.players add column first_name text,add column last_name text;
 create table public.user_player_links(user_id uuid,player_id uuid,relation_type text,status text,valid_from timestamptz,valid_until timestamptz);
 create table public.player360_subject_relationships(user_id uuid,player_id uuid,relationship_type text,status text,valid_from timestamptz,valid_until timestamptz);
 alter table public.saas_plans add column name text,add column account_type text,add column status text default 'ACTIVE',add column is_public boolean default false,add column metadata jsonb default '{}',alter column id set default gen_random_uuid();
-alter table public.saas_billing_accounts alter column id set default gen_random_uuid(),add column owner_user_id uuid,add column source text default 'MANUAL',add column metadata jsonb default '{}';
+alter table public.saas_billing_accounts alter column id set default gen_random_uuid(),alter column status set default 'ACTIVE',add column owner_user_id uuid,add column source text default 'MANUAL',add column metadata jsonb default '{}';
 alter table public.saas_billing_subjects alter column id set default gen_random_uuid(),alter column status set default 'ACTIVE',alter column valid_from set default now(),add column source text default 'MANUAL';
 alter table public.saas_billing_account_members add column member_role text default 'MEMBER';
 alter table public.saas_subscriptions alter column id set default gen_random_uuid(),alter column active set default true,add column status text default 'ACTIVE',add column current_period_start timestamptz,add column current_period_end timestamptz,add column source text default 'MANUAL',add column metadata jsonb default '{}',add column updated_at timestamptz default now();
