@@ -25,6 +25,7 @@ import { resolvePackageNavigation } from "./domain/commercial/PackageNavigationP
 import {quickIntentV95,openQuickIntentV95} from "./domain/commercial/QuickActionsV95.js";
 import {isResultOnlyV95} from "./domain/games/ResultOnlyV95.js";
 import {STRICT_NAVIGATION_V95_ENABLED} from "./config/strict-navigation-v95.config.js";
+import {EXPERIENCE_V95_ENABLED} from "./config/experience-v95.config.js";
 import {strictRouteAllowedV95} from "./domain/commercial/StrictRouteScopeV95.js";
 import {resolveCommercialShellV95} from "./services/commercial/CommercialRolloutServiceV95.js";
 import { AccountAccessError, AccountStatus, assertAccountActive } from "./security/accountStatus.js";
@@ -860,7 +861,8 @@ export class IQBasketApp {
       this.currentRoute,
       this.userRole,
       verifiedPackageIds,
-      strictSnapshot
+      strictSnapshot,
+      EXPERIENCE_V95_ENABLED
     );
 
     LayoutView.bindMobileDrawerEvents();

@@ -29,6 +29,29 @@ try{
     }
    }for(const item of state.general){assert.equal(item.total,1,item.key);assert.equal(item.group,"navigation.groups.general",item.key);}assert.ok(state.logout);assert.equal(state.overflow,false);
   }
+  // Actual V95 visual mode: all existing profiles, desktop and mobile.
+  for(const role of ["SUPERADMIN","ADMIN","ENTRENADOR","ANALISTA","PREPARADOR_FISICO","JUGADOR","FAMILIA_TUTOR","VISOR","INVITADO"]){
+   const state=await page.evaluate(async role=>{
+    const {LayoutView}=await import("/views/LayoutView.js");
+    const {TranslationStore}=await import("/services/TranslationStore.js");await TranslationStore.setLanguage("es");
+    const ids=role==="FAMILIA_TUTOR"?["FAMILIES"]:role==="JUGADOR"?["PLAYERS"]:[];
+    document.getElementById("app").innerHTML=LayoutView.wrap("","dashboard",role,ids,null,true);
+    LayoutView.bindMobileDrawerEvents();
+    if(innerWidth<768)document.querySelector("#btn-mobile-more-toggle").click();
+    const host=document.querySelector(innerWidth<768?"#mobile-more-drawer":"#app-sidebar");
+    const quick=innerWidth<768?[...document.querySelectorAll(".mobile-nav-item[data-route-key]")]:[];
+    const nav=[...host.querySelectorAll("a[data-route-key]"),...quick];
+    const keys=nav.map(a=>a.dataset.routeKey);
+    return {keys,locked:nav.filter(a=>a.classList.contains("disabled-link")).length,workspaces:[...document.querySelectorAll("[data-v95-workspace]")].map(a=>({id:a.dataset.v95Workspace,href:a.getAttribute("href")})),overflow:document.documentElement.scrollWidth>innerWidth+1,hub:!!document.querySelector("[data-v95-experience-hub]")};
+   },role);
+   assert.equal(new Set(state.keys).size,state.keys.length,role);
+   assert.equal(state.locked,0,role);
+   assert.equal(state.overflow,false,role);
+   assert.ok(state.hub,role);
+   if(role==="SUPERADMIN"||role==="ADMIN")assert.equal(state.workspaces.length,4,role);
+   if(role==="FAMILIA_TUTOR")assert.ok(state.workspaces.some(w=>w.href==="#/package-families"));
+   if(role==="JUGADOR")assert.ok(state.workspaces.some(w=>w.href==="#/package-players"));
+  }
   await page.close();
  }
 }finally{await browser.close();}

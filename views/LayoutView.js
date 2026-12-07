@@ -16,6 +16,7 @@ import { I18n } from "../services/I18nService.js";
 import { APP_CONFIG } from "../config/app.config.js";
 import { Permission, ROLE_PERMISSIONS } from "../security/permissions.js";
 import { buildPackageNavigation, resolvePackageNavigation } from "../domain/commercial/PackageNavigationPolicy.js";
+import {buildExperienceNavigationV95,experienceModuleShortcutsV95} from "../domain/commercial/ExperienceNavigationV95.js";
 import {buildStrictLicenseNavigation,resolveStrictLicenseAccess} from "../domain/commercial/StrictLicenseNavigationV95.js";
 import {mobileNavigationV95} from "../domain/commercial/MobileNavigationV95.js";
 
@@ -179,7 +180,7 @@ export class LayoutView {
     setDrawerOpen(false);
   }
 
-  static wrap(contentHtml, activeRoute = "dashboard", userRole = "ADMIN", verifiedPackageIds = null, strictSnapshot = null) {
+  static wrap(contentHtml, activeRoute = "dashboard", userRole = "ADMIN", verifiedPackageIds = null, strictSnapshot = null, experienceEnabled = false) {
     const existingSidebar = document.querySelector(".sidebar-inner, .app-sidebar, #app-sidebar");
     if (existingSidebar && existingSidebar.scrollTop > 0) {
       sessionStorage.setItem("iq_sidebar_scroll", existingSidebar.scrollTop);
@@ -319,8 +320,13 @@ export class LayoutView {
     // Staged explicit snapshot, never inferred from local role or old plan features.
     const strictMode = strictSnapshot !== null;
     const scopedNavGroups=strictMode&&!strictSnapshot.globalSuperadmin?navGroups.map(g=>({...g,items:g.items.map(i=>strictSnapshot.routeTargets?.[i.key]?{...i,route:i.key+"/"+encodeURIComponent(strictSnapshot.routeTargets[i.key])}:i)})):navGroups;
-    const effectiveNavGroups = strictMode?buildStrictLicenseNavigation(scopedNavGroups,resolveStrictLicenseAccess(strictSnapshot)):buildPackageNavigation(navGroups,packageAccess);
-    const mobile=mobileNavigationV95(effectiveNavGroups,{role:userRole,strict:strictMode});
+    const experienceMode=experienceEnabled&&!strictMode;
+    const effectiveNavGroups = strictMode?buildStrictLicenseNavigation(scopedNavGroups,resolveStrictLicenseAccess(strictSnapshot)):experienceMode?buildExperienceNavigationV95(navGroups,{role:userRole,verifiedPackageIds}):buildPackageNavigation(navGroups,packageAccess);
+    const mobile=mobileNavigationV95(effectiveNavGroups,{role:userRole,strict:strictMode||experienceMode});
+    const moduleShortcuts=experienceMode&&currentActiveKey==="dashboard"?experienceModuleShortcutsV95(effectiveNavGroups):[];
+    const experienceCopy={es:["Tus espacios","Abre un módulo para consultar sus herramientas y su panel de seguimiento."],ca:["Els teus espais","Obre un mòdul per consultar les eines i el tauler de seguiment."],en:["Your workspaces","Open a module to access its tools and dashboard."],fr:["Vos espaces","Ouvrez un module pour accéder à ses outils et à son tableau de bord."]}[currentLang]||["Tus espacios","Abre un módulo para consultar sus herramientas."];
+    const safeText=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+    const experienceHub=moduleShortcuts.length?`<section class="v95-experience-hub" data-v95-experience-hub aria-labelledby="v95-experience-title"><h2 id="v95-experience-title">${safeText(experienceCopy[0])}</h2><p>${safeText(experienceCopy[1])}</p><div class="v95-experience-grid">${moduleShortcuts.map(({titleKey,defaultTitle,target,packageId})=>`<a data-v95-workspace="${safeText(packageId)}" href="#/${safeText(target.route)}"><strong>${safeText(LayoutView.t(titleKey,defaultTitle))}</strong><span>${safeText(LayoutView.t(target.labelKey,target.fallback))} ›</span></a>`).join("")}</div></section>`:"";
     const mobileQuickMarkup=mobile.quick.map(item=>`<a href="#/${item.route}" class="mobile-nav-item ${currentActiveKey===item.key?"active":""}" data-route-key="${item.key}"><svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${item.svg}</svg><span class="mobile-label">${LayoutView.t(item.labelKey,item.fallback)}</span></a>`).join("");
     const desktopNavMarkup = effectiveNavGroups.map(group => `
       ${group.packageId ? `<details class="nav-group package-nav-group" data-nav-group="${group.titleKey}" data-package-id="${group.packageId}" open><summary class="nav-group-title package-nav-summary"><span>${LayoutView.t(group.titleKey,group.defaultTitle)}</span><svg class="package-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>` : `<div class="nav-group" data-nav-group="${group.titleKey}"><span class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle).toUpperCase()}</span>`}
@@ -449,6 +455,7 @@ export class LayoutView {
 
         <!-- ÁREA PRINCIPAL -->
         <main class="app-main">
+          ${experienceHub}
           <div id="dashboard-content-area">
             ${contentHtml}
           </div>
@@ -797,6 +804,13 @@ export class LayoutView {
           width: calc(100% - 260px);
         }
 
+        .v95-experience-hub { max-width: 1320px; margin: 0 auto 16px; padding: 16px; border: 1px solid var(--border-color,#d7d0e3); border-radius: 14px; background: var(--card-bg,#fff); color: var(--text-primary,#172033); }
+        .v95-experience-hub h2 { margin: 0 0 4px; font-size: 19px; }
+        .v95-experience-hub p { margin: 0 0 12px; font-size: 14px; line-height: 1.4; }
+        .v95-experience-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 8px; }
+        .v95-experience-grid a { min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 12px; border-radius: 10px; background: var(--card-bg,#fff); border: 1px solid #a798c3; color: var(--text-primary,#172033); text-decoration: none; overflow-wrap: anywhere; }
+        .v95-experience-grid a:hover,.v95-experience-grid a:focus-visible { background: #ede5fa; color: #35215d; outline: 2px solid #7451b8; outline-offset: 2px; }
+        .v95-experience-grid a span { font-size: 12px; }
         #dashboard-content-area {
           width: 100%;
           max-width: 1400px;

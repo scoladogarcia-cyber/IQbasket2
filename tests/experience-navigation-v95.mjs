@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {buildExperienceNavigationV95,experienceModuleShortcutsV95,experienceRouteVisibleV95} from "../domain/commercial/ExperienceNavigationV95.js";
+import {mobileNavigationV95} from "../domain/commercial/MobileNavigationV95.js";
+import {EXPERIENCE_V95_ENABLED} from "../config/experience-v95.config.js";
+import {ROLE_PERMISSIONS} from "../security/permissions.js";
+const keys=["dashboard","team","games","players","lineups","training","nutrition","passport","advanced","heatmap","comparator","reports","ask","family","family-advisor","player360","approvals","business","profile","privacy","feedback","settings"];
+const original=[{titleKey:"legacy",items:[...keys.map(key=>({key,route:key,svg:"x",labelKey:key})),{key:"disabled",route:"disabled",disabled:true}]}];
+for(const role of Object.keys(ROLE_PERMISSIONS)){
+ const groups=buildExperienceNavigationV95(original,{role,verifiedPackageIds:[]});
+ const items=groups.flatMap(g=>g.items),routeKeys=items.map(x=>x.key);
+ assert.equal(new Set(routeKeys).size,routeKeys.length,role);
+ for(const item of original[0].items)assert.equal(routeKeys.includes(item.key),experienceRouteVisibleV95(item,role),role+":"+item.key);
+ const admin=["SUPERADMIN","ADMIN"].includes(role);
+ assert.equal(routeKeys.filter(k=>k.startsWith("package-")).length,admin?4:0,role);
+ const general=groups.find(g=>g.titleKey==="navigation.groups.general");
+ for(const key of ["team","players","games","reports"])if(routeKeys.includes(key))assert.ok(general.items.some(i=>i.key===key));
+ const mobile=mobileNavigationV95(groups,{role,strict:true});
+ assert.ok(mobile.quick.length<=4);
+ const combined=[...mobile.quick,...mobile.drawer.flatMap(g=>g.items)].map(i=>i.key);
+ assert.equal(new Set(combined).size,combined.length);
+ assert.deepEqual(combined.sort(),[...routeKeys].sort());
+ for(const card of experienceModuleShortcutsV95(groups))assert.ok(items.includes(card.target));
+}
+const family=buildExperienceNavigationV95(original,{role:"FAMILIA_TUTOR",verifiedPackageIds:["FAMILIES"]});
+assert.equal(experienceModuleShortcutsV95(family).find(c=>c.packageId==="FAMILIES").target.route,"package-families");
+assert.ok(!family.flatMap(g=>g.items).some(i=>i.key==="package-teams"));
+const player=buildExperienceNavigationV95(original,{role:"JUGADOR",verifiedPackageIds:[]});
+assert.ok(player.flatMap(g=>g.items).some(i=>i.key==="player360"));
+assert.ok(!player.flatMap(g=>g.items).some(i=>i.key==="training"));
+assert.equal(EXPERIENCE_V95_ENABLED,true);
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+assert.match(read("index.js"),/strictSnapshot,\s*EXPERIENCE_V95_ENABLED/);
+assert.match(read("views/LayoutView.js"),/experienceEnabled&&!strictMode/);
+assert.match(read("views/LayoutView.js"),/data-v95-experience-hub/);
+console.log("V95_EXPERIENCE_FOR_ALL_OK");
