@@ -36,6 +36,7 @@ export function teamProjection(games,stats){
  const scored=completed.filter(g=>scoreFor(g)!==null&&scoreAgainst(g)!==null);
  const playerRows=selectScopedPlayerStatsV81(rows(stats),scored);
  const coverage=scored.length>0&&scored.every(g=>{
+  if(g.capture_detail==="RESULT_ONLY")return false;
   if(!final(g))return false;
   const relevant=playerRows.filter(r=>String(r.game_id??r.gameId)===String(g.id));
   // A partial acta must not yield a supposedly complete team rating.

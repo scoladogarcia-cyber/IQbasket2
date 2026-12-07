@@ -69,3 +69,5 @@ await import("./essential-guide-quick-training-v95.mjs");
 await import("./period-presets-v95.mjs");
 
 await import("./result-only-v95.mjs");
+
+await import("./result-only-metrics-v95.mjs");

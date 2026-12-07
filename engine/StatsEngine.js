@@ -577,6 +577,9 @@ export class StatsEngine {
     // Desglose de lanzamientos y pérdidas acumuladas
     let totFga = 0, totFgm = 0, totFg3m = 0, totFta = 0, totTov = 0;
 
+    // An explicitly score-only match has no possession evidence. Keep its
+    // scoreboard in the record but never mix that numerator into advanced ratios.
+    const scoreOnly=validGames.some(g=>g.capture_detail==="RESULT_ONLY");
     const scopedStats = selectScopedPlayerStatsV81(playerStatsRows || [],validGames);
     let totOrb = 0;
     scopedStats.forEach((s) => {
@@ -594,14 +597,14 @@ export class StatsEngine {
 
     // Estimated own possessions, only if source shot attempts exist.
     // We do NOT know opponent possessions from individual box scores.
-    const totalPossessions = totFga > 0 ? totFga + 0.44 * totFta - totOrb + totTov : null;
+    const totalPossessions = !scoreOnly && totFga > 0 ? totFga + 0.44 * totFta - totOrb + totTov : null;
     const ortg = totalPossessions > 0 ? Number(((totFor / totalPossessions) * 100).toFixed(1)) : null;
     const drtg = null; // Needs opponent possessions in the same played games.
     const netRtg = null; // Not derived by reusing own possessions as rival possessions.
 
-    const efg = totFga > 0 ? Number((((totFgm + 0.5 * totFg3m) / totFga) * 100).toFixed(1)) : null;
+    const efg = !scoreOnly && totFga > 0 ? Number((((totFgm + 0.5 * totFg3m) / totFga) * 100).toFixed(1)) : null;
     const tovDenom = totFga + 0.44 * totFta + totTov;
-    const tovPct = tovDenom > 0 ? Number(((totTov / tovDenom) * 100).toFixed(1)) : null;
+    const tovPct = !scoreOnly && tovDenom > 0 ? Number(((totTov / tovDenom) * 100).toFixed(1)) : null;
     const pace = null; // Requires exact game minutes and possessions, not 70/game.
 
     return {
