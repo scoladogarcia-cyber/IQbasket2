@@ -153,7 +153,8 @@ begin
  select id into v_plan from public.saas_plans where code='V95_MANUAL_'||p_product and account_type='INTERNAL' and status='ACTIVE' and not is_public and metadata->>'v95_manual'='true';
  if not found then raise exception 'MANUAL_PLAN_UNAVAILABLE';end if;
  insert into public.saas_billing_accounts(account_type,display_name,owner_user_id,source,metadata) values('INTERNAL','Manual · '||p_product||' · '||c.subject_label||' · '||c.user_label,p_user,'INTERNAL','{"v95_manual":true,"nonbillable":true}') returning id into v_account;
- insert into public.saas_billing_account_members(billing_account_id,user_id,member_role,status) values(v_account,p_user,'OWNER','ACTIVE');
+ -- Existing production owner trigger may already have created this member.
+ insert into public.saas_billing_account_members(billing_account_id,user_id,member_role,status) values(v_account,p_user,'OWNER','ACTIVE') on conflict(billing_account_id,user_id) do update set member_role='OWNER',status='ACTIVE';
  insert into public.saas_billing_subjects(billing_account_id,subject_type,team_id,player_id,source) values(v_account,p_type,case when p_type='TEAM' then p_subject else null end,case when p_type='PLAYER' then p_subject else null end,'INTERNAL') returning id into v_subject;
  insert into public.saas_subscriptions(billing_account_id,plan_id,status,current_period_start,current_period_end,source,metadata) values(v_account,v_plan,'ACTIVE',now(),p_until,'INTERNAL','{"v95_manual":true,"nonbillable":true}') returning id into v_subscription;
  insert into iq_private.saas_product_licenses_v95(billing_subject_id,product_id,beneficiary_scope,beneficiary_user_id,source_type,source_subscription_id,valid_until,created_by) values(v_subject,p_product,'ACCOUNT_MEMBERS',p_user,'MANUAL',v_subscription,p_until,auth.uid()) returning id into v_license;
