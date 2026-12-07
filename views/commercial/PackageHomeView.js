@@ -12,6 +12,7 @@ import {getPlayerValuation,setPlayerValuation} from "../PlayerValuationPreferenc
 import {observed} from "../../domain/commercial/PackageDashboardMetrics.js";
 import {essentialDashboard} from "../../domain/commercial/EssentialDashboardV95.js";
 import {renderEssentialDashboard,essentialCopy} from "./EssentialDashboardV95View.js";
+import {renderPeriodGuideV95} from "./PeriodGuideV95View.js";
 import {quickActionsV95} from "../../domain/commercial/QuickActionsV95.js";
 import {QUICK_ACTION_V95} from "../../locales/quickActionV95.js";
 import {shotCourtThreePointPath} from "../../domain/analytics/ShotCourtGeometry.js";
@@ -105,7 +106,7 @@ export async function renderPackageHome(container,route,auth,context={}){
  function renderEssentialBody(data){
   if(data.empty)return renderBody(data);
   const summary=renderEssentialDashboard(essentialDashboard(id,data),{locale,label:k=>dict[k]||k,format:(v,s)=>observed(v)===null?dict.noData:new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(v)+s});
-  return summary+`<details class="iq-pd-card" data-essential-advanced ${advancedOpen?"open":""}><summary style="cursor:pointer;font-weight:650;min-height:44px;padding:10px 0">${esc(essentialLabels.advanced)}</summary>${renderBody(data)}</details>`;
+  return summary+renderPeriodGuideV95(id,data,{locale})+`<details class="iq-pd-card" data-essential-advanced ${advancedOpen?"open":""}><summary style="cursor:pointer;font-weight:650;min-height:44px;padding:10px 0">${esc(essentialLabels.advanced)}</summary>${renderBody(data)}</details>`;
  }
  function filters(data){
   if(data?.history&&["PLAYERS","FAMILIES"].includes(id))return "";
@@ -142,7 +143,7 @@ export async function renderPackageHome(container,route,auth,context={}){
   if(data?.history&&!error){
    const pid=String(data.player?.player_id??data.player?.id??"");
    if(!progressStates.has(pid))progressStates.set(pid,{});
-   mountIndividualProgress(container.querySelector("[data-individual-progress]"),data.history,{locale,field:state.field,state:progressStates.get(pid)});
+   mountIndividualProgress(container.querySelector("[data-individual-progress]"),data.history,{locale,field:state.field,state:progressStates.get(pid),profile:id});
   }
   container.querySelector("[data-essential-advanced]")?.addEventListener("toggle",e=>{advancedOpen=e.currentTarget.open;});
   container.querySelector(".iq-pd-athletes")?.addEventListener("toggle",event=>{familyMenuOpen=event.currentTarget.open;});
