@@ -90,6 +90,10 @@ export class BusinessMetricsView {
       const {mountLicensePreviewV95}=await import("./LicensePreviewV95View.js");
       if(!root.isConnected||this.auth?.getAuthenticatedRole?.()!=="SUPERADMIN")return;
       mountLicensePreviewV95(root,{serverVerified:true,locale:I18n.getLocale?.()||"es",translate:k=>TranslationStore.t(k)});
+      const adminRoot=this.container?.querySelector("[data-v95-license-admin-host]");
+      if(!adminRoot?.isConnected)return;
+      const {mountLicenseAdminV95}=await import("./LicenseAdminV95View.js");
+      if(adminRoot.isConnected&&this.auth?.getAuthenticatedRole?.()==="SUPERADMIN")await mountLicenseAdminV95(adminRoot,{client:this.client,serverVerified:true,locale:I18n.getLocale?.()||"es",translate:k=>TranslationStore.t(k)});
     }catch{/* Fail closed. */}
   }
   _content(metrics = {}) {
@@ -118,6 +122,7 @@ export class BusinessMetricsView {
         ${this._kpi("Ofertas vistas",num(metrics.offer_views),"contextuales")}
         ${this._kpi("Interés",`${num(metrics.interest_rate)}%`,`${num(metrics.interest_clicks)} acciones`)}
       </div>
+      <div data-v95-license-admin-host></div>
       <div data-v95-license-preview-host></div>
       ${this._packageCatalogCard()}
       ${this._readinessCard(readiness)}

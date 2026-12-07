@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {LicenseAdminServiceV95} from "../services/commercial/LicenseAdminServiceV95.js";
+import {LICENSE_ADMIN_V95} from "../locales/licenseAdminV95.js";
+const id="11111111-1111-4111-8111-111111111111",calls=[];
+const svc=new LicenseAdminServiceV95({rpc:async(n,p)=>{calls.push([n,p]);return {data:n.includes("subjects")?Array.from({length:21},()=>({id})):id};}});
+assert.equal((await svc.subjects()).more,true);
+assert.equal((await svc.subjects()).rows.length,20);
+await assert.rejects(()=>svc.grant({subject:id,product:"BAD",until:"2099-01-01",why:"test"}));
+await assert.rejects(()=>svc.revoke({license:id,why:""}));
+assert.equal(await svc.grant({subject:id,product:"TEAMS",until:"2099-01-01",why:"test"}),id);
+assert.equal(await svc.revoke({license:id,why:"test"}),id);
+assert.equal(calls.length,4);
+const denied=new LicenseAdminServiceV95({rpc:async()=>({error:{message:"DENIED"}})});
+await assert.rejects(()=>denied.subjects());
+for(const l of ["ca","en","fr"])assert.deepEqual(Object.keys(LICENSE_ADMIN_V95[l]),Object.keys(LICENSE_ADMIN_V95.es));
+console.log("LICENSE_ADMIN_V95_OK");
