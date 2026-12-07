@@ -1,0 +1,47 @@
+-- Synthetic lifecycle regression; no production identity or rows.
+begin;
+insert into public.user_profiles values('00000000-0000-4000-8000-000000000401',true,'SUPERADMIN'),('00000000-0000-4000-8000-000000000402',true,null);
+insert into public.clubs values('00000000-0000-4000-8000-000000000403');
+insert into public.teams values('00000000-0000-4000-8000-000000000404','00000000-0000-4000-8000-000000000403');
+insert into public.team_seasons values('00000000-0000-4000-8000-000000000406','00000000-0000-4000-8000-000000000404','00000000-0000-4000-8000-000000000405');
+insert into public.team_season_memberships values('00000000-0000-4000-8000-000000000402','00000000-0000-4000-8000-000000000406','ENTRENADOR','ACTIVE',now()-interval '1 day',null);
+insert into public.saas_billing_accounts values('00000000-0000-4000-8000-000000000407','ACTIVE','Synthetic');
+insert into public.saas_billing_subjects values('00000000-0000-4000-8000-000000000408','00000000-0000-4000-8000-000000000407','TEAM',null,'00000000-0000-4000-8000-000000000404',null,'ACTIVE',now()-interval '1 day',null);
+insert into public.saas_subscriptions values('00000000-0000-4000-8000-000000000410','00000000-0000-4000-8000-000000000407','00000000-0000-4000-8000-000000000409',true);
+insert into public.saas_entitlement_catalog values('GAME_HISTORY','BOOLEAN',true);
+insert into public.saas_plan_entitlements values('00000000-0000-4000-8000-000000000409','GAME_HISTORY','AUTHORIZED_STAFF',true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000401',true);
+do $t$
+declare l uuid; newer uuid; rev timestamptz; old_rev timestamptz; history jsonb;
+begin
+ l:=public.iq_license_grant_v95('00000000-0000-4000-8000-000000000408','TEAMS',now()+interval '10 days','Initial grant');
+ select (r->>'updated_at')::timestamptz into rev from jsonb_array_elements(public.iq_license_rows_v95('00000000-0000-4000-8000-000000000408')) r where (r->>'id')::uuid=l;
+ old_rev:=rev;
+ perform public.iq_license_transition_v95(l,'RENEW','Extend',rev,now()+interval '20 days');
+ begin perform public.iq_license_transition_v95(l,'SUSPEND','Stale',old_rev,null);raise exception 'STALE_NOT_REJECTED';exception when others then if sqlerrm<>'LICENSE_CHANGED' then raise;end if;end;
+ select (r->>'updated_at')::timestamptz into rev from jsonb_array_elements(public.iq_license_rows_v95('00000000-0000-4000-8000-000000000408')) r where (r->>'id')::uuid=l;
+ perform public.iq_license_transition_v95(l,'SUSPEND','Pause',rev,null);
+ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000402',true);
+ if public.iq_product_operation_v95('GAME_READ','TEAM','00000000-0000-4000-8000-000000000404','00000000-0000-4000-8000-000000000406') then raise exception 'SUSPENDED_ACCESS';end if;
+ begin perform public.iq_license_history_v95(l);raise exception 'HISTORY_NOT_DENIED';exception when insufficient_privilege then null;end;
+ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000401',true);
+ newer:=public.iq_license_grant_v95('00000000-0000-4000-8000-000000000408','TEAMS',now()+interval '5 days','Replacement');
+ select (r->>'updated_at')::timestamptz into rev from jsonb_array_elements(public.iq_license_rows_v95('00000000-0000-4000-8000-000000000408')) r where (r->>'id')::uuid=l;
+ begin perform public.iq_license_transition_v95(l,'RESUME','Overlap',rev,null);raise exception 'OVERLAP_NOT_REJECTED';exception when others then if sqlerrm<>'LICENSE_OVERLAP' then raise;end if;end;
+ perform public.iq_license_revoke_v95(newer,'Remove replacement');
+ perform public.iq_license_transition_v95(l,'RESUME','Restore',rev,null);
+ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000402',true);
+ if public.iq_product_operation_v95('GAME_READ','TEAM','00000000-0000-4000-8000-000000000404','00000000-0000-4000-8000-000000000406') is not true then raise exception 'RESUME_DENIED';end if;
+ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000401',true);
+ select (r->>'updated_at')::timestamptz into rev from jsonb_array_elements(public.iq_license_rows_v95('00000000-0000-4000-8000-000000000408')) r where (r->>'id')::uuid=l;
+ perform public.iq_license_transition_v95(l,'REVOKE','End',rev,null);
+ history:=public.iq_license_history_v95(l);
+ if jsonb_array_length(history)<>5 then raise exception 'AUDIT_COUNT';end if;
+ if not exists(select 1 from jsonb_array_elements(history) x where x->>'action'='RENEW' and (x->>'next_until')::timestamptz>(x->>'previous_until')::timestamptz) then raise exception 'AUDIT_RENEWAL';end if;
+ begin perform public.iq_license_transition_v95(l,'RESUME','Invalid',rev,null);raise exception 'REVOKED_RESUME_NOT_DENIED';exception when others then if sqlerrm<>'LICENSE_NOT_MANUAL_OR_ACTIVE' then raise;end if;end;
+end;$t$;
+reset role;
+do $t$ begin if has_function_privilege('anon','public.iq_license_history_v95(uuid,integer)','EXECUTE') then raise exception 'ANON_AUDIT';end if;end;$t$;
+rollback;
+select 'V95_LICENSE_LIFECYCLE_OK' as result;
