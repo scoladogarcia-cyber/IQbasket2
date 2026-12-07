@@ -77,7 +77,8 @@
       "security_definer": true,
       "auth_exec": true,
       "anon_exec": false,
-      "review": "REVIEW_REQUIRED"
+      "review": "STAGED_INDIRECT_GUARD",
+      "note": "Uses training_self_owner_v93 per participant; owner predicate is patched."
     },
     {
       "schema": "iq_private",
@@ -88,7 +89,8 @@
       "security_definer": true,
       "auth_exec": true,
       "anon_exec": false,
-      "review": "REVIEW_REQUIRED"
+      "review": "STAGED_INDIRECT_GUARD",
+      "note": "Uses training_self_owner_v93 before self-feedback write; owner predicate is patched."
     },
     {
       "schema": "iq_private",
@@ -143,7 +145,8 @@
       "security_definer": true,
       "auth_exec": true,
       "anon_exec": false,
-      "review": "REVIEW_REQUIRED"
+      "review": "STAGED_EXPLICIT_GUARD",
+      "note": "GAME_READ or the same previously linked and licensed player; existing RBAC retained."
     },
     {
       "schema": "public",
@@ -198,7 +201,8 @@
       "security_definer": true,
       "auth_exec": true,
       "anon_exec": false,
-      "review": "REVIEW_REQUIRED"
+      "review": "STAGED_INDIRECT_GUARD",
+      "note": "Delegates to guarded V8 family passport; verify wrappers in endpoint QA."
     },
     {
       "schema": "public",
@@ -209,7 +213,8 @@
       "security_definer": true,
       "auth_exec": true,
       "anon_exec": false,
-      "review": "REVIEW_REQUIRED"
+      "review": "STAGED_INDIRECT_GUARD",
+      "note": "Delegates to guarded V8 family passport; verify wrappers in endpoint QA."
     },
     {
       "schema": "public",
@@ -440,7 +445,8 @@
       "security_definer": true,
       "auth_exec": true,
       "anon_exec": false,
-      "review": "REVIEW_REQUIRED"
+      "review": "STAGED_EXPLICIT_GUARD",
+      "note": "TRAINING_EDIT within exact team-season; original player selection check retained."
     },
     {
       "schema": "public",
@@ -451,7 +457,8 @@
       "security_definer": false,
       "auth_exec": true,
       "anon_exec": false,
-      "review": "REVIEW_REQUIRED"
+      "review": "STAGED_INVOKER_RLS",
+      "note": "SECURITY INVOKER selects public.games; restrictive GAME_READ policy staged."
     },
     {
       "schema": "public",
@@ -528,7 +535,8 @@
       "security_definer": true,
       "auth_exec": true,
       "anon_exec": false,
-      "review": "REVIEW_REQUIRED"
+      "review": "STAGED_EXPLICIT_GUARD",
+      "note": "GAME_LIVE and original snapshot authorization; delegated-only rollout remains blocked."
     },
     {
       "schema": "public",

@@ -11,6 +11,9 @@ do $guard$ begin
  if md5(pg_get_functiondef('public.iq_v70_family_passport_brief(uuid)'::regprocedure))<>'41deca5d8493cb7653f1f0d56d6d32a1' then raise exception 'V95_RPC_BASELINE_CHANGED:iq_v70_family_passport_brief';end if;
  if md5(pg_get_functiondef('public.iq_v8_family_player360_snapshot(uuid,uuid)'::regprocedure))<>'66b5e7406c6bb3201da5a86779ee30ab' then raise exception 'V95_RPC_BASELINE_CHANGED:iq_v8_family_player360_snapshot';end if;
  if md5(pg_get_functiondef('public.iq_v10_family_development_context(uuid,uuid)'::regprocedure))<>'913a5e9bd862a7d512a93325eac151f7' then raise exception 'V95_RPC_BASELINE_CHANGED:iq_v10_family_development_context';end if;
+ if md5(pg_get_functiondef('public.iq_v13_game_play_state_snapshot(uuid)'::regprocedure))<>'05a977b6ce7e1241401ad6920279ebc5' then raise exception 'V95_RPC_BASELINE_CHANGED:iq_v13_game_play_state_snapshot';end if;
+ if md5(pg_get_functiondef('public.iq_v61_game_capture_rebase_status(uuid,bigint)'::regprocedure))<>'431451478c40b99f8dd93ddb57f4e68a' then raise exception 'V95_RPC_BASELINE_CHANGED:iq_v61_game_capture_rebase_status';end if;
+ if md5(pg_get_functiondef('public.iq_v57_resolve_training_players(uuid,uuid[])'::regprocedure))<>'020aadde7a0173f0d8e79b231995e335' then raise exception 'V95_RPC_BASELINE_CHANGED:iq_v57_resolve_training_players';end if;
 end;$guard$;
 CREATE OR REPLACE FUNCTION iq_private.individual_progress_v94(p_player_id uuid, p_mode text)
  RETURNS jsonb
@@ -841,5 +844,222 @@ begin
     )
   );
 end;
+$function$;
+-- Additional exact-scope read guards. Do not enroll delegated capture users until separately covered.
+CREATE OR REPLACE FUNCTION public.iq_v13_game_play_state_snapshot(p_game_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_game public.games%rowtype;
+  v_history jsonb:='[]'::jsonb;
+begin
+  if auth.uid() is null or not public.iq_account_is_active() then
+    raise exception 'ACCOUNT_ACTIVE_AUTH_REQUIRED' using errcode='42501';
+  end if;
+  select * into v_game from public.games where id=p_game_id;
+  if v_game.id is null then raise exception 'GAME_NOT_FOUND'; end if;
+
+  if not public.iq_v5_can_access_team(v_game.team_id)
+     and not exists (
+       select 1 from public.user_profiles up
+       where up.id=auth.uid()
+         and up.linked_player_id in (
+           select pgs.player_id from public.player_game_stats pgs where pgs.game_id=v_game.id
+         )
+     ) then
+    raise exception 'GAME_PLAY_STATE_VIEW_DENIED' using errcode='42501';
+  end if;
+
+  -- Preserve the existing linked-player exception only for that player's licensed row.
+  if iq_private.commercial_game_gate_v95('GAME_READ',p_game_id) is not true
+     and not exists(select 1 from public.user_profiles up join public.player_game_stats ps on ps.player_id=up.linked_player_id and ps.game_id=p_game_id where up.id=auth.uid() and iq_private.commercial_player_game_gate_v95(p_game_id,ps.player_id)) then
+    raise exception 'COMMERCIAL_OPERATION_DENIED' using errcode='42501';
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'from_state',h.from_state,
+    'to_state',h.to_state,
+    'reason',h.reason,
+    'created_at',h.created_at
+  ) order by h.created_at desc),'[]'::jsonb)
+  into v_history
+  from public.game_play_state_transitions h where h.game_id=v_game.id;
+
+  return jsonb_build_object(
+    'game_id',v_game.id,
+    'play_state',v_game.play_state,
+    'edit_state',v_game.edit_state,
+    'legacy_status',v_game.status,
+    'changed_at',v_game.play_state_changed_at,
+    'reason',v_game.play_state_reason,
+    'history',v_history
+  );
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.iq_v61_game_capture_rebase_status(p_game_id uuid, p_base_revision bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_current bigint;
+  v_play_state text;
+  v_edit_state text;
+  v_delta bigint;
+  v_total bigint;
+  v_owned bigint;
+  v_can_rebase boolean;
+begin
+  if v_uid is null then
+    raise exception 'AUTH_REQUIRED' using errcode='42501';
+  end if;
+  if p_game_id is null or p_base_revision is null or p_base_revision < 0 then
+    raise exception 'GAME_AND_BASE_REVISION_REQUIRED' using errcode='22023';
+  end if;
+  if not iq_v21_private.can_access_snapshot(p_game_id) then
+    raise exception 'GAME_CAPTURE_REBASE_STATUS_DENIED' using errcode='42501';
+  end if;
+
+  -- Enrolled users need a licensed capture operation as well as the existing lease/snapshot authority.
+  if iq_private.commercial_game_gate_v95('GAME_LIVE',p_game_id) is not true then
+    raise exception 'COMMERCIAL_OPERATION_DENIED' using errcode='42501';
+  end if;
+
+  select coalesce(g.capture_revision,0), upper(coalesce(g.play_state,'')),
+         upper(coalesce(g.edit_state,'OPEN'))
+  into v_current,v_play_state,v_edit_state
+  from public.games g
+  where g.id=p_game_id;
+
+  if not found then
+    raise exception 'GAME_NOT_FOUND' using errcode='P0002';
+  end if;
+
+  if p_base_revision > v_current then
+    return jsonb_build_object(
+      'game_id',p_game_id,
+      'base_revision',p_base_revision,
+      'capture_revision',v_current,
+      'applied_since_base',0,
+      'owned_since_base',0,
+      'can_rebase',false,
+      'reason','BASE_AHEAD_OF_SERVER',
+      'play_state',v_play_state,
+      'edit_state',v_edit_state
+    );
+  end if;
+
+  v_delta:=v_current-p_base_revision;
+
+  select count(*),
+         count(*) filter (where r.actor_user_id=v_uid)
+  into v_total,v_owned
+  from iq_v58_private.game_capture_receipts r
+  where r.game_id=p_game_id
+    and r.applied_revision>p_base_revision
+    and r.applied_revision<=v_current;
+
+  v_can_rebase :=
+    v_edit_state='OPEN'
+    and v_play_state in ('PREPARED','LIVE')
+    and (
+      v_delta=0
+      or (v_total=v_delta and v_owned=v_total)
+    );
+
+  return jsonb_build_object(
+    'game_id',p_game_id,
+    'base_revision',p_base_revision,
+    'capture_revision',v_current,
+    'applied_since_base',v_total,
+    'owned_since_base',v_owned,
+    'can_rebase',v_can_rebase,
+    'reason',case
+      when v_edit_state<>'OPEN' then 'GAME_LOCKED'
+      when v_play_state not in ('PREPARED','LIVE') then 'GAME_NOT_LIVE'
+      when v_delta=0 then 'NO_REMOTE_ADVANCE'
+      when v_total<>v_delta then 'REVISION_HISTORY_INCOMPLETE'
+      when v_owned<>v_total then 'OTHER_ACTOR_ADVANCED'
+      else 'SAME_ACTOR_CONTINUITY'
+    end,
+    'play_state',v_play_state,
+    'edit_state',v_edit_state
+  );
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.iq_v57_resolve_training_players(p_team_season_id uuid, p_player_ids uuid[])
+ RETURNS TABLE(player_id uuid, first_name text, last_name text, photo_url text, jersey integer, primary_position text, team_id uuid, team_name text, is_current_roster boolean, is_current_team boolean)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_team_id uuid;
+begin
+  if auth.uid() is null or not public.iq_account_is_active() then
+    raise exception 'AUTH_REQUIRED';
+  end if;
+  if not public.iq_v4_can_manage_training(p_team_season_id) then
+    raise exception 'TRAINING_MANAGE_DENIED';
+  end if;
+
+  if iq_private.commercial_team_gate_v95('TRAINING_EDIT',p_team_season_id) is not true then
+    raise exception 'COMMERCIAL_OPERATION_DENIED' using errcode='42501';
+  end if;
+
+  select ts.team_id into v_team_id
+  from public.team_seasons ts
+  where ts.id=p_team_season_id;
+
+  return query
+  with current_roster as (
+    select distinct on (rm.player_id)
+      rm.player_id,rm.jersey,rm.primary_position
+    from public.roster_memberships rm
+    where rm.team_season_id=p_team_season_id
+    order by rm.player_id,rm.updated_at desc nulls last,rm.created_at desc nulls last
+  )
+  select
+    p.id,
+    p.first_name,
+    p.last_name,
+    p.photo_url,
+    coalesce(cr.jersey,p.jersey),
+    coalesce(nullif(cr.primary_position,''),p.primary_position),
+    p.team_id,
+    pt.name,
+    (cr.player_id is not null),
+    (
+      cr.player_id is not null
+      or p.team_id=v_team_id
+      or exists (
+        select 1
+        from public.roster_memberships rm_hist
+        join public.team_seasons ts_hist on ts_hist.id=rm_hist.team_season_id
+        where rm_hist.player_id=p.id and ts_hist.team_id=v_team_id
+      )
+    )
+  from public.players p
+  left join current_roster cr on cr.player_id=p.id
+  left join public.teams pt on pt.id=p.team_id
+  where p.id=any(coalesce(p_player_ids,'{}'::uuid[]))
+    and (
+      public.iq_v57_can_select_training_player(p.id,p_team_season_id)
+      or exists (
+        select 1
+        from public.training_participants tp
+        join public.training_sessions s on s.id=tp.training_session_id
+        where tp.player_id=p.id
+          and s.team_season_id=p_team_season_id
+      )
+    );
+end
 $function$;
 commit;
