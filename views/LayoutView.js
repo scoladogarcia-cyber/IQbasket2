@@ -16,6 +16,8 @@ import { I18n } from "../services/I18nService.js";
 import { APP_CONFIG } from "../config/app.config.js";
 import { Permission, ROLE_PERMISSIONS } from "../security/permissions.js";
 import { buildPackageNavigation, resolvePackageNavigation } from "../domain/commercial/PackageNavigationPolicy.js";
+import {buildStrictLicenseNavigation,resolveStrictLicenseAccess} from "../domain/commercial/StrictLicenseNavigationV95.js";
+import {mobileNavigationV95} from "../domain/commercial/MobileNavigationV95.js";
 
 export class LayoutView {
   static t(key, fallback = "") {
@@ -177,7 +179,7 @@ export class LayoutView {
     setDrawerOpen(false);
   }
 
-  static wrap(contentHtml, activeRoute = "dashboard", userRole = "ADMIN", verifiedPackageIds = null) {
+  static wrap(contentHtml, activeRoute = "dashboard", userRole = "ADMIN", verifiedPackageIds = null, strictSnapshot = null) {
     const existingSidebar = document.querySelector(".sidebar-inner, .app-sidebar, #app-sidebar");
     if (existingSidebar && existingSidebar.scrollTop > 0) {
       sessionStorage.setItem("iq_sidebar_scroll", existingSidebar.scrollTop);
@@ -314,7 +316,12 @@ export class LayoutView {
     ];
 
     const packageAccess = resolvePackageNavigation({role:userRole,verifiedPackageIds});
-    const effectiveNavGroups = buildPackageNavigation(navGroups, packageAccess);
+    // Staged explicit snapshot, never inferred from local role or old plan features.
+    const strictMode = strictSnapshot !== null;
+    const scopedNavGroups=strictMode&&!strictSnapshot.globalSuperadmin?navGroups.map(g=>({...g,items:g.items.map(i=>strictSnapshot.routeTargets?.[i.key]?{...i,route:i.key+"/"+encodeURIComponent(strictSnapshot.routeTargets[i.key])}:i)})):navGroups;
+    const effectiveNavGroups = strictMode?buildStrictLicenseNavigation(scopedNavGroups,resolveStrictLicenseAccess(strictSnapshot)):buildPackageNavigation(navGroups,packageAccess);
+    const mobile=mobileNavigationV95(effectiveNavGroups,{role:userRole,strict:strictMode});
+    const mobileQuickMarkup=mobile.quick.map(item=>`<a href="#/${item.route}" class="mobile-nav-item ${currentActiveKey===item.key?"active":""}" data-route-key="${item.key}"><svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${item.svg}</svg><span class="mobile-label">${LayoutView.t(item.labelKey,item.fallback)}</span></a>`).join("");
     const desktopNavMarkup = effectiveNavGroups.map(group => `
       ${group.packageId ? `<details class="nav-group package-nav-group" data-nav-group="${group.titleKey}" data-package-id="${group.packageId}" open><summary class="nav-group-title package-nav-summary"><span>${LayoutView.t(group.titleKey,group.defaultTitle)}</span><svg class="package-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary>` : `<div class="nav-group" data-nav-group="${group.titleKey}"><span class="nav-group-title">${LayoutView.t(group.titleKey,group.defaultTitle).toUpperCase()}</span>`}
         ${group.items.map(item => {
@@ -333,7 +340,7 @@ export class LayoutView {
       ${group.packageId ? "</details>" : "</div>"}
     `).join("");
 
-    const packageDrawerMarkup = effectiveNavGroups.map(group=>`<details class="package-drawer-group" data-nav-group="${group.titleKey}" ${group.packageId ? `data-package-id="${group.packageId}"` : ""} open><summary class="package-nav-summary"><span>${LayoutView.t(group.titleKey,group.defaultTitle)}</span><svg class="package-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary><div class="package-drawer-links">${group.items.map(item=>`<a class="drawer-item ${item.disabled ? "disabled-link" : ""}" data-route-key="${item.key}" href="${item.disabled ? "javascript:void(0);" : "#/"+item.route}"><svg class="drawer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">${item.svg}</svg><span>${LayoutView.t(item.labelKey,item.fallback)}${item.disabled ? " 🔒" : ""}</span></a>`).join("")}</div></details>`).join("");
+    const packageDrawerMarkup = mobile.drawer.map(group=>`<details class="package-drawer-group" data-nav-group="${group.titleKey}" ${group.packageId ? `data-package-id="${group.packageId}"` : ""} open><summary class="package-nav-summary"><span>${LayoutView.t(group.titleKey,group.defaultTitle)}</span><svg class="package-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></summary><div class="package-drawer-links">${group.items.map(item=>`<a class="drawer-item ${item.disabled ? "disabled-link" : ""}" data-route-key="${item.key}" href="${item.disabled ? "javascript:void(0);" : "#/"+item.route}"><svg class="drawer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">${item.svg}</svg><span>${LayoutView.t(item.labelKey,item.fallback)}${item.disabled ? " 🔒" : ""}</span></a>`).join("")}</div></details>`).join("");
 
     const teamOptionsMarkup = teamsToRender.length > 0 ? teamsToRender.map(t => `
       <option value="${t.id}" ${String(t.id) === String(currentActiveTeamId) ? 'selected' : ''}>
@@ -449,27 +456,7 @@ export class LayoutView {
 
         <!-- NAVEGACIÓN INFERIOR MÓVIL (5 ÍTEMS) -->
         <nav class="mobile-bottom-bar mobile-only" aria-label="Navegación Móvil">
-          <a href="#/dashboard" class="mobile-nav-item ${currentActiveKey === 'dashboard' ? 'active' : ''}" data-route-key="dashboard">
-            <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
-            <span class="mobile-label">${LayoutView.t("dashboard", "Dashboard")}</span>
-          </a>
-          <a href="${hasRolePermission(Permission.VIEW_TEAM) ? '#/team' : 'javascript:void(0);'}" class="mobile-nav-item ${currentActiveKey === 'team' ? 'active' : ''} ${hasRolePermission(Permission.VIEW_TEAM) ? '' : 'disabled-link'}" data-route-key="team">
-            <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
-            <span class="mobile-label">${LayoutView.t("team", "Equipo")}</span>
-          </a>
-          <a href="${hasRolePermission(Permission.VIEW_GAMES) ? '#/games' : 'javascript:void(0);'}" class="mobile-nav-item ${currentActiveKey === 'games' ? 'active' : ''} ${hasRolePermission(Permission.VIEW_GAMES) ? '' : 'disabled-link'}" data-route-key="games">
-            <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line></svg>
-            <span class="mobile-label">${LayoutView.t("games", "Partidos")}</span>
-          </a>
-          ${isFamilyCentricRole ? `
-          <a href="#/${myPlayerRoute}" class="mobile-nav-item ${currentActiveKey === myPlayerKey ? 'active' : ''}" data-route-key="${myPlayerKey}">
-            <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
-            <span class="mobile-label">${LayoutView.t(myPlayerLabelKey, myPlayerFallback)}</span>
-          </a>` : `
-          <a href="#/heatmap" class="mobile-nav-item ${currentActiveKey === 'heatmap' ? 'active' : ''}" data-route-key="heatmap">
-            <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-            <span class="mobile-label">${LayoutView.t("heatmap_analysis", "Calor")}</span>
-          </a>`}
+          ${mobileQuickMarkup}
           <button type="button" id="btn-mobile-more-toggle" class="mobile-nav-item" aria-expanded="false">
             <svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
             <span class="mobile-label">${LayoutView.t("navigation.more", "Más")}</span>
@@ -933,7 +920,8 @@ export class LayoutView {
             font-size: 10px;
             font-weight: 700;
             flex: 1;
-            max-width: 20%;
+            max-width: none;
+            min-width: 44px;
             height: 100%;
             padding: 4px 0;
             background: none;

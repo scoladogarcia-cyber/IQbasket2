@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {localQuestionIntentV95,localAnswerV95} from "../domain/commercial/LocalAssistantV95.js";
+import {LOCAL_ASSISTANT_V95} from "../locales/localAssistantV95.js";
+for(const [q,expected] of [["¿Cuántos minutos?","metrics"],["Evolución de minutos","trend"],["Què falta?","review"],["What are my next steps?","action"],["Qui est le meilleur joueur?","unsupported"],["Diagnóstico de ansiedad","unsupported"],["<script>","unsupported"],["", "unsupported"]])assert.equal(localQuestionIntentV95(q),expected,q);
+const evidence={cards:[{key:"games",value:0},{key:"minutes",value:null}],facts:[{key:"minutesComparison",values:[15,20]},{key:"partialFact",values:[]}],review:[{key:"partialFact",values:[]}],action:"checkData"};
+assert.deepEqual(localAnswerV95("metrics",evidence).cards,[{key:"games",value:0}]);
+assert.equal(localAnswerV95("trend",evidence).facts.length,1);
+assert.equal(localAnswerV95("review",evidence).facts.length,1);
+assert.equal(localAnswerV95("action",evidence).action,"checkData");
+assert.equal(localAnswerV95("unsupported",evidence),null);
+for(const l of ["ca","en","fr"])assert.deepEqual(Object.keys(LOCAL_ASSISTANT_V95[l]),Object.keys(LOCAL_ASSISTANT_V95.es));
+console.log("LOCAL_ASSISTANT_V95_OK");

@@ -10,6 +10,8 @@ import { ProductFeedbackService } from "../../services/admin/ProductFeedbackServ
 import { evaluateFamilyCommercialReadiness } from "../../domain/family/FamilyCommercialReadinessPolicy.js";
 import { FAMILY_PILOT_CONFIG } from "../../config/family-pilot.config.js";
 import { Permission } from "../../security/permissions.js";
+import {I18n} from "../../services/I18nService.js";
+import {TranslationStore} from "../../services/TranslationStore.js";
 import { COMMERCIAL_PACKAGE_CATALOG, COMMERCIAL_EXTENSIONS, COMMERCIAL_ROLLOUT_LABELS } from "../../config/commercial-package-catalog.config.js";
 
 const esc = (value = "") => String(value)
@@ -25,6 +27,7 @@ const dateLabel = value => {
 export class BusinessMetricsView {
   constructor(supabaseClient = null, authController = null) {
     this.service = new BusinessMetricsService(supabaseClient);
+    this.client=supabaseClient;
     this.pilotService = new FamilyPilotService(supabaseClient);
     this.feedbackService = new ProductFeedbackService(supabaseClient);
     this.auth = authController;
@@ -70,11 +73,29 @@ export class BusinessMetricsView {
       this.feedbackError = feedbackResult.error;
       this.container.innerHTML = this._content(metrics);
       this._bind();
+      await this._mountLicensePreview();
     } catch (error) {
       this.container.innerHTML = `<section class="biz-shell"><div class="biz-error"><h1>Panel de negocio no disponible</h1><p>${esc(error?.message || error)}</p></div></section>`;
     }
   }
 
+  /** This simulation does not alter account permissions or fetch customer data. */
+  async _mountLicensePreview() {
+    if(this.auth?.getAuthenticatedRole?.()!=="SUPERADMIN"||!this._can(Permission.VIEW_BUSINESS_METRICS))return;
+    const root=this.container?.querySelector("[data-v95-license-preview-host]");
+    if(!root)return;
+    try{
+      const {data,error}=await this.client.rpc("iq_v3_is_global_superadmin");
+      if(error||data!==true||!root.isConnected)return;
+      const {mountLicensePreviewV95}=await import("./LicensePreviewV95View.js");
+      if(!root.isConnected||this.auth?.getAuthenticatedRole?.()!=="SUPERADMIN")return;
+      mountLicensePreviewV95(root,{serverVerified:true,locale:I18n.getLocale?.()||"es",translate:k=>TranslationStore.t(k)});
+      const adminRoot=this.container?.querySelector("[data-v95-license-admin-host]");
+      if(!adminRoot?.isConnected)return;
+      const {mountLicenseAdminV95}=await import("./LicenseAdminV95View.js");
+      if(adminRoot.isConnected&&this.auth?.getAuthenticatedRole?.()==="SUPERADMIN")await mountLicenseAdminV95(adminRoot,{client:this.client,serverVerified:true,locale:I18n.getLocale?.()||"es",translate:k=>TranslationStore.t(k)});
+    }catch{/* Fail closed. */}
+  }
   _content(metrics = {}) {
     const events = metrics.events || {};
     const plans = metrics.family_plans || {};
@@ -101,6 +122,8 @@ export class BusinessMetricsView {
         ${this._kpi("Ofertas vistas",num(metrics.offer_views),"contextuales")}
         ${this._kpi("Interés",`${num(metrics.interest_rate)}%`,`${num(metrics.interest_clicks)} acciones`)}
       </div>
+      <div data-v95-license-admin-host></div>
+      <div data-v95-license-preview-host></div>
       ${this._packageCatalogCard()}
       ${this._readinessCard(readiness)}
       ${this._pilotCard()}

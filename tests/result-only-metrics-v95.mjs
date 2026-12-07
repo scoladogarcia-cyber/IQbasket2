@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {StatsEngine} from "../engine/StatsEngine.js";
+import {renderFinalGameReportV49} from "../views/reports/GameFinalReportV49Renderer.js";
+const a={id:"a",team_id:"t",status:"Finalizado",team_score:60,opponent_score:50};
+const b={id:"b",team_id:"t",status:"Finalizado",team_score:80,opponent_score:60,capture_detail:"RESULT_ONLY",date:"2026-12-01",opponent:"<script>alert(1)</script>"};
+const stats=[{game_id:"a",player_id:"p",points:60,fg2_made:30,fg2_attempted:40,fg3_made:0,fg3_attempted:0,ft_attempted:0,off_reb:0,turnovers:1}];
+const k=StatsEngine.calculateTeamDashboardKPIs([a,b],stats);
+assert.equal(k.gp,2);assert.equal(k.wins,2);assert.equal(k.ppg,70);assert.equal(k.oppPpg,55);
+assert.equal(k.ortg,null);assert.equal(k.efg,null);assert.equal(k.tovPct,null);
+const html=renderFinalGameReportV49({game:b,teamName:"A"});
+assert.ok(html.includes("data-result-only-report"));assert.ok(html.includes("80 — 60"));assert.ok(!html.includes("<script>"));assert.ok(!html.includes("Acta individual completa"));
+console.log("RESULT_ONLY_METRICS_V95_OK");

@@ -10,6 +10,7 @@ import { renderGameStatisticsGlossary } from "./GameStatisticsGlossary.js";
 import { renderOpponentScoringCourt } from "./OpponentScoringCourt.js";
 import { buildGameShotMaps } from "../../domain/analytics/GameReportShotMaps.js";
 import { renderSelectedGamesOverview } from "./SelectedGamesOverviewV53.js";
+import {isResultOnlyV95} from "../../domain/games/ResultOnlyV95.js";
 
 const ACTA_START = '<section class="iq-report-panel"><h2>Acta individual completa';
 const METRIC_START = '<section class="iq-report-panel"><h2>Indicadores y comparación';
@@ -25,6 +26,10 @@ const EXTRA_STYLES = `
 /** Solo datos del encuentro ya autorizado; la infografía precede al acta. */
 export function renderFinalGameReportV49(payload = {}) {
   const { game, players = [], stats = [], teamStats = null, events = [], eventsAvailable = true } = payload;
+  if(isResultOnlyV95(game)){
+    const label=escapeHtml(payload.teamName||"Nuestro equipo"),opponent=escapeHtml(game.opponent||"Rival");
+    return '<article class="iq-report" data-result-only-report><h1>Resultado del partido</h1><p>'+escapeHtml(game.date||"")+' · '+label+' — '+opponent+'</p><p style="font-size:28px;font-weight:750">'+escapeHtml(game.team_score)+' — '+escapeHtml(game.opponent_score)+'</p><section class="iq-report-panel"><h2>Solo resultado</h2><p>No se han registrado parciales, acta individual ni jugadas. No se calculan indicadores de rendimiento sobre datos inexistentes.</p></section></article>';
+  }
   const original = renderFinalGameReport(payload);
   const acta = renderFullGameBoxScoreTables({ game, players, stats })
     .replace(/(<h2>Acta individual completa · )[^<]*(<\/h2>)/, (_match, start, end) => `${start}${escapeHtml(payload.teamName || "Nuestro equipo")}${end}`);

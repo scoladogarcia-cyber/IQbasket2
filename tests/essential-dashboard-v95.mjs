@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import {essentialDashboard,essentialIndividual,recentComparison} from "../domain/commercial/EssentialDashboardV95.js";
+import {ESSENTIAL_DASHBOARD_V95} from "../locales/essentialDashboardV95.js";
+import {renderEssentialDashboard} from "../views/commercial/EssentialDashboardV95View.js";
+const team=essentialDashboard("TEAMS",{games:7,wins:6,losses:1,unclosed:0,points:60,against:50});
+assert.deepEqual(team.facts.map(f=>f.key),["resultsFact","scoreFact"]);
+assert.deepEqual(team.facts[0].values,[6,7]);
+assert.equal(essentialDashboard("TEAMS",{games:0,wins:0,losses:0}).facts.length,0);
+assert.deepEqual(essentialDashboard("TEAMS",{games:7,wins:6,losses:1,unclosed:1}).facts.map(f=>f.key),["unclosedFact"]);
+assert.deepEqual(essentialDashboard("TEAMS",{games:7,wins:6,losses:1,unclosed:0,partial:true}).facts.map(f=>f.key),["partialFact"]);
+const coach=essentialDashboard("COACHES",{sessions:2,pending:1,attendance:0,upcoming:[]});
+assert.equal(coach.cards[3].value,0);
+assert.deepEqual(coach.facts.map(f=>f.key),["pendingFact","attendanceFact"]);
+assert.equal(essentialDashboard("COACHES",{}).cards[0].value,null);
+const rows=[10,20,30,20,30,40].map((minutes,i)=>({minutes,date:"2026-11-0"+(i+1)}));
+assert.deepEqual(recentComparison(rows,"minutes"),{earlier:20,recent:30});
+assert.equal(recentComparison(rows.slice(1),"minutes"),null);
+assert.equal(recentComparison([{...rows[0],minutes:null},...rows.slice(1)],"minutes"),null);
+assert.equal(recentComparison([...rows].reverse(),"minutes"),null);
+const single={games:6,totals:{minutes:150},averages:{minutes:25},selected:[{teams:["A"]}],rows};
+assert.deepEqual(essentialIndividual(single).facts.map(f=>f.key),["playingFact","minutesComparison"]);
+assert.deepEqual(essentialIndividual({...single,selected:[{teams:["A","B"]}]}).facts.map(f=>f.key),["playingFact"]);
+assert.equal(essentialIndividual({}).cards[0].value,null);
+for(const l of ["es","ca","en","fr"]){
+ assert.deepEqual(Object.keys(ESSENTIAL_DASHBOARD_V95[l]),Object.keys(ESSENTIAL_DASHBOARD_V95.es));
+ const markup=renderEssentialDashboard(team,{locale:l,label:k=>k,format:v=>v??"N/D"});
+ assert.ok(markup.includes("6")&&markup.includes("7")&&markup.includes("data-essential-dashboard"));
+}
+const hostile=renderEssentialDashboard({cards:team.cards,facts:[{key:"nextSession",values:["<img src=x>"]}]},{label:k=>k,format:v=>v});
+assert.ok(!hostile.includes("<img"));
+console.log("ESSENTIAL_DASHBOARD_V95_OK");

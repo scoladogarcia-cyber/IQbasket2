@@ -1,0 +1,42 @@
+-- Additional synthetic tables and baseline scope policies for core commercial tests.
+alter table public.player_game_stats add column player_id uuid references public.players(id);
+create table public.training_sessions(id uuid primary key,team_season_id uuid references public.team_seasons(id),title text,status text default 'ACTIVE');
+create table public.training_participants(id uuid primary key,team_season_id uuid references public.team_seasons(id),player_id uuid references public.players(id));
+alter table public.games enable row level security;
+grant select,insert,update,delete on public.games to authenticated;
+create policy synthetic_baseline on public.games for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.training_sessions enable row level security;
+grant select,insert,update,delete on public.training_sessions to authenticated;
+create policy synthetic_baseline on public.training_sessions for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.training_participants enable row level security;
+grant select,insert,update,delete on public.training_participants to authenticated;
+create policy synthetic_baseline on public.training_participants for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.game_period_scores enable row level security;
+grant select,insert,update,delete on public.game_period_scores to authenticated;
+create policy synthetic_baseline on public.game_period_scores for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.player_game_stats enable row level security;
+grant select,insert,update,delete on public.player_game_stats to authenticated;
+create policy synthetic_baseline on public.player_game_stats for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.team_game_stats enable row level security;
+grant select,insert,update,delete on public.team_game_stats to authenticated;
+create policy synthetic_baseline on public.team_game_stats for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.game_events enable row level security;
+grant select,insert,update,delete on public.game_events to authenticated;
+create policy synthetic_baseline on public.game_events for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.play_by_play_events enable row level security;
+grant select,insert,update,delete on public.play_by_play_events to authenticated;
+create policy synthetic_baseline on public.play_by_play_events for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.lineup_game_stats enable row level security;
+grant select,insert,update,delete on public.lineup_game_stats to authenticated;
+create policy synthetic_baseline on public.lineup_game_stats for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.game_lineup_events enable row level security;
+grant select,insert,update,delete on public.game_lineup_events to authenticated;
+create policy synthetic_baseline on public.game_lineup_events for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+alter table public.game_live_sessions enable row level security;
+grant select,insert,update,delete on public.game_live_sessions to authenticated;
+create policy synthetic_baseline on public.game_live_sessions for all to authenticated using (public.iq_account_is_active()) with check (public.iq_account_is_active());
+-- SECURITY DEFINER is intentionally used only to simulate an existing legacy
+-- authorized RPC bypassing RLS. The new mutation trigger must still reject it.
+create function public.test_legacy_game_edit(p_id uuid,p_opponent text) returns void language sql volatile security definer set search_path='' as $f$ update public.games set opponent=p_opponent where id=p_id; $f$;
+revoke all on function public.test_legacy_game_edit(uuid,text) from public,anon,authenticated;
+grant execute on function public.test_legacy_game_edit(uuid,text) to authenticated;

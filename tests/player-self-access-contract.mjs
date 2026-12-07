@@ -8,7 +8,19 @@ const permissions = await readFile(new URL("../security/permissions.js", import.
 
 assert.match(layout, /const ownPlayerId = currentUser\?\.playerId/);
 assert.match(layout, /`player360\/\$\{ownPlayerId\}`/);
-assert.match(layout, /data-route-key="\$\{myPlayerKey\}"/);
+// The link is now generated from shared menu metadata, not fixed HTML.
+assert.match(layout, /key: myPlayerKey,.*route: myPlayerRoute/);
+assert.match(layout, /mobile\.quick\.map\(item=>/);
+const {mobileNavigationV95}=await import("../domain/commercial/MobileNavigationV95.js");
+const selfLink={key:"player360",route:"player360/player-self"};
+const familyLink={key:"family",route:"family"};
+for(const [role,link] of [["JUGADOR",selfLink],["FAMILIA_TUTOR",familyLink]]){
+ const groups=[{items:[{key:"dashboard",route:"dashboard"},link,{key:"training",disabled:true,route:"training"}]}];
+ const quick=mobileNavigationV95(groups,{role}).quick;
+ assert.ok(quick.includes(link));
+ assert.equal(quick.find(i=>i.key===link.key).route,link.route);
+ assert.ok(!quick.some(i=>i.key==="training"));
+}
 assert.match(layout, /return 'player360'/);
 
 assert.match(app, /Permission\.VIEW_OWN_PLAYER_360/);

@@ -1,6 +1,7 @@
 /** Scoped read adapter for four dashboards. Existing RLS/RPCs are authoritative.
  * No writes, no unscoped fallbacks, no automatic linking of player identities. */
 import { IndividualProgressService } from "./IndividualProgressService.js";
+import {strictPackagePlayersV95} from "../../domain/commercial/StrictRouteScopeV95.js";
 import { individualProgress } from "../../domain/commercial/IndividualProgressV94.js";
 import { PackageAccessService } from "./PackageAccessService.js";
 import { DataStore } from "../DataStore.js";
@@ -154,7 +155,7 @@ export class PackageDashboardService {
   if(from&&to&&from>to)throw Error("DASHBOARD_INVALID_PERIOD");
   if(id==="FAMILIES"){
    if(await this.canReviewFamily())return this.familyReview(this.activeScope(),{playerId,from,to,familySeasonId});
-   const players=await dashboardDeadline(this.familyPlayers());
+   const players=strictPackagePlayersV95(this.context.strictSnapshot,"FAMILIES",await dashboardDeadline(this.familyPlayers()));
    let player=players.find(p=>same(p.player_id,playerId));
    if(!playerId){
     for(const p of players)if(await dashboardDeadline(this.packageAccess.has("FAMILIES",{},p.player_id)).catch(()=>false)){player=p;break;}
@@ -182,7 +183,7 @@ export class PackageDashboardService {
   let ownProgress=null;
   if(id==="PLAYERS"&&this.auth.getAuthenticatedRole?.()==="JUGADOR"&&this.auth.getEffectiveRole?.({})==="JUGADOR"){
    const identity=this.auth.getCurrentUser?.(),ownId=identity?.playerId||identity?.linkedPlayerIds?.[0];
-   if(!ownId||(playerId&&!same(playerId,ownId)))throw Error("DASHBOARD_DENIED");
+   if(!ownId||(playerId&&!same(playerId,ownId))||!strictPackagePlayersV95(this.context.strictSnapshot,"PLAYERS",[{id:ownId}]).length)throw Error("DASHBOARD_DENIED");
    if(can(this.auth,Permission.VIEW_PLAYER_PASSPORT,{playerId:ownId})){
     const history=await this.individualHistory(ownId,"PLAYERS");
     if(history){
@@ -194,6 +195,7 @@ export class PackageDashboardService {
    }
   }
   if(id==="COACHES"&&coachScope==="mine"){
+   if(this.context.strictSnapshot&&!this.context.strictSnapshot.globalSuperadmin)throw Error("DASHBOARD_DENIED");
    if(!this.allowed("COACHES",scope)||playerId)throw Error("DASHBOARD_DENIED");
    return {scope,coachScope:"mine",players:[],...trainingProjection(await this.mySessions(from,to),todayLocal())};
   }
@@ -224,6 +226,7 @@ export class PackageDashboardService {
    return {scope,...projection,shots,lineups,basicOnly:!advanced,partial:statsFailed||tasks.some(t=>t.status==="rejected")};
   }
   let players=this.roster(scope);
+  if(id==="PLAYERS")players=strictPackagePlayersV95(this.context.strictSnapshot,"PLAYERS",players);
   if(ownProgress)players=ownProgress.players;
   if(id==="PLAYERS"&&this.auth.getEffectiveRole?.(scope)==="JUGADOR"){
    const identity=this.auth.getCurrentUser?.();

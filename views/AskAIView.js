@@ -14,6 +14,8 @@ import { I18n } from "../services/I18nService.js";
 import { AiPromptBuilder } from "../services/ai/AiPromptBuilder.js";
 import { Permission } from "../security/PermissionService.js";
 
+const escapeChatV95=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+
 export class AskAIView {
   /**
    * Crea una instancia de AskAIView.
@@ -25,7 +27,8 @@ export class AskAIView {
     this.isLoading = false;
     
     // Configuración de Groq Cloud
-    this.apiKey = localStorage.getItem("iq_groq_api_key") || "";
+    this.apiKey = "";
+    try{localStorage.removeItem("iq_groq_api_key");}catch{/* optional storage */}
     this.model = "llama-3.3-70b-versatile"; 
   }
 
@@ -37,7 +40,7 @@ export class AskAIView {
   // CONTROL DE PERMISOS Y LÍMITES MENSUALES POR ROL
   // =========================================================================
   _canAccess() {
-    return Boolean(this.auth?.canPreview?.(Permission.USE_AI));
+    return this.auth?.can?.(Permission.USE_AI)===true&&this.auth?.canPreview?.(Permission.USE_AI)===true;
   }
 
   _getRoleLimit() {
@@ -73,6 +76,7 @@ export class AskAIView {
    * Envía la consulta a la API de Groq Cloud utilizando streaming o payload estándar.
    */
   async _queryGroqAI(userPrompt) {
+    if (!this._canAccess()) throw new Error("AI_ACCESS_DENIED");
     if (!this.apiKey) {
       throw new Error(this.t("ai.errors.noApiKey", "API Key no configurada. Por favor introduce tu clave de Groq Cloud."));
     }
@@ -139,7 +143,7 @@ export class AskAIView {
           ${m.role === 'user' ? '👤' : '🤖'}
         </div>
         <div style="max-width: 82%; background: ${m.role === 'user' ? '#1e3a8a' : 'white'}; color: ${m.role === 'user' ? 'white' : '#0f172a'}; border: 1px solid ${m.role === 'user' ? '#1e3a8a' : '#e2e8f0'}; border-radius: 12px; padding: 12px 16px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
-          ${m.text}
+          ${escapeChatV95(m.text)}
         </div>
       </div>
     `).join("");
@@ -215,7 +219,7 @@ export class AskAIView {
       const key = prompt(this.t("ai.promptApiKey", "Introduce tu API Key Gratuita de Groq Cloud (console.groq.com):"), this.apiKey);
       if (key !== null) {
         this.apiKey = key.trim();
-        localStorage.setItem("iq_groq_api_key", this.apiKey);
+        // Session-only: never persist an external provider credential.
         this.render(containerId);
       }
     });
@@ -238,6 +242,7 @@ export class AskAIView {
     container.querySelector("#form-ask-ai")?.addEventListener("submit", async (e) => {
       e.preventDefault();
 
+      if (!this._canAccess()) return;
       if (this._hasReachedLimit()) {
         alert("⚠️ Has alcanzado el límite máximo de interacciones mensuales permitidas para tu rol.");
         return;

@@ -1,0 +1,33 @@
+begin;
+insert into public.user_profiles values('00000000-0000-4000-8000-000000000301',true,null),('00000000-0000-4000-8000-000000000302',true,null);
+insert into public.clubs values('00000000-0000-4000-8000-000000000303');
+insert into public.teams values('00000000-0000-4000-8000-000000000304','00000000-0000-4000-8000-000000000303');
+insert into public.team_seasons(id,team_id,season_id,legacy_season_id) values('00000000-0000-4000-8000-000000000306','00000000-0000-4000-8000-000000000304','00000000-0000-4000-8000-000000000305','00000000-0000-4000-8000-000000000305');
+insert into public.team_season_memberships values('00000000-0000-4000-8000-000000000301','00000000-0000-4000-8000-000000000306','ENTRENADOR','ACTIVE',now()-interval '1 day',null);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000301',true);
+select public.iq_v95_result_create('00000000-0000-4000-8000-000000000307','00000000-0000-4000-8000-000000000306',current_date,'Synthetic rival','Local',65,58);
+select public.iq_v95_result_create('00000000-0000-4000-8000-000000000307','00000000-0000-4000-8000-000000000306',current_date,'Synthetic rival','Local',65,58);
+reset role;
+do $t$ begin
+ if (select count(*) from public.games where id='00000000-0000-4000-8000-000000000307' and capture_detail='RESULT_ONLY' and team_score=65)<>1 then raise exception 'create/idempotency';end if;
+ if exists(select 1 from public.player_game_stats) or exists(select 1 from public.game_period_scores) then raise exception 'fabricated detail';end if;
+ begin insert into public.player_game_stats(game_id) values('00000000-0000-4000-8000-000000000307');raise exception 'detail allowed';exception when others then if sqlerrm<>'RESULT_ONLY_NO_DETAIL_ROWS' then raise;end if;end;
+ begin update public.games set capture_detail='FULL' where id='00000000-0000-4000-8000-000000000307';raise exception 'empty promotion';exception when others then if sqlerrm<>'RESULT_PERIODS_REQUIRED' then raise;end if;end;
+end;$t$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000302',true);
+do $t$ begin begin perform public.iq_v95_result_update('00000000-0000-4000-8000-000000000307',0,current_date,'Other','Local',1,2);raise exception 'unauthorized write';exception when insufficient_privilege then null;end;end;$t$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000301',true);
+select public.iq_v95_result_update('00000000-0000-4000-8000-000000000307',0,current_date,'Synthetic rival','Local',66,58);
+do $t$ begin begin perform public.iq_v95_result_update('00000000-0000-4000-8000-000000000307',0,current_date,'Stale','Local',60,50);raise exception 'stale write';exception when others then if sqlerrm<>'RESULT_CHANGED_OR_LOCKED' then raise;end if;end;end;$t$;
+select public.iq_v95_result_promote('00000000-0000-4000-8000-000000000307',1,'[{"period_number":1,"period_type":"quarter","team_score":16,"opponent_score":14,"is_overtime":false},{"period_number":2,"period_type":"quarter","team_score":20,"opponent_score":14,"is_overtime":false},{"period_number":3,"period_type":"quarter","team_score":15,"opponent_score":15,"is_overtime":false},{"period_number":4,"period_type":"quarter","team_score":15,"opponent_score":15,"is_overtime":false}]'::jsonb);
+reset role;
+do $t$ begin
+ if (select count(*) from public.game_period_scores where game_id='00000000-0000-4000-8000-000000000307')<>4 then raise exception 'missing period projection';end if;
+ if exists(select 1 from public.player_game_stats) then raise exception 'fabricated player stats';end if;
+ if not exists(select 1 from public.games where id='00000000-0000-4000-8000-000000000307' and capture_detail='FULL' and team_score=66 and opponent_score=58) then raise exception 'score changed in promotion';end if;
+ if has_function_privilege('anon','public.iq_v95_result_create(uuid,uuid,date,text,text,integer,integer)','EXECUTE') then raise exception 'anon grant';end if;
+end;$t$;
+rollback;
+select 'V95_RESULT_ONLY_REHEARSAL_OK' as result;

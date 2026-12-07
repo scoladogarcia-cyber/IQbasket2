@@ -11,6 +11,11 @@ import { DataStore } from "../../services/DataStore.js";
 import { GameDeletionServiceV40 } from "../../services/games/GameDeletionServiceV40.js";
 import { GameLiveEditorView } from "../GameLiveEditorView.js";
 import { LiveGameSetupV39View } from "./LiveGameSetupV39View.js";
+import { I18n } from "../../services/I18nService.js";
+import { PERIOD_CAPTURE_V95 } from "../../locales/periodCaptureV95.js";
+import {ResultOnlyServiceV95} from "../../services/games/ResultOnlyServiceV95.js";
+import {isResultOnlyV95} from "../../domain/games/ResultOnlyV95.js";
+import {RESULT_ONLY_V95} from "../../locales/resultOnlyV95.js";
 
 function modeButtonStyle(kind = "quick") {
   const styles = {
@@ -55,6 +60,40 @@ export class GameCaptureModesView extends GameLiveEditorView {
     this._decorateConfirmedDeletion(container, teamId);
     this._decorateCaptureModes(container, teamId);
     this._decorateNewLiveGame(container, teamId);
+    this._decorateGuidedNewGame(container, teamId);
+    await this._decorateResultOnlyV95(container, teamId);
+  }
+
+  async _decorateResultOnlyV95(container,teamId) {
+    const source=container.querySelector("#btn-create-game");
+    const scope={teamId,teamSeasonId:DataStore.getActiveTeamSeasonId?.(teamId)};
+    const svc=new ResultOnlyServiceV95(this.supabase,this.auth);
+    if(!source||!scope.teamSeasonId||this._isTeamSeasonFrozen(teamId)||!svc.permitted(Permission.CREATE_GAME,scope)||!svc.permitted(Permission.FINISH_GAME,scope))return;
+    if(!await svc.available()||!source.isConnected)return;
+    const copy=RESULT_ONLY_V95[I18n.getLocale?.()]||RESULT_ONLY_V95.es;
+    const link=document.createElement("a");link.href="#/games/result";link.id="btn-result-only-v95";link.textContent=copy.title;link.setAttribute("style",modeButtonStyle("quick"));source.before(link);
+  }
+
+  /** Open the existing fast-button editor, not an alternative save pipeline. */
+  _decorateGuidedNewGame(container, teamId) {
+    const source=container.querySelector("#btn-create-game");
+    if(!source)return;
+    const context={teamId,teamSeasonId:DataStore.getActiveTeamSeasonId?.(teamId)};
+    const allowed=()=>Boolean(context.teamSeasonId&&!this._isTeamSeasonFrozen(teamId)
+      &&this.auth?.can?.(Permission.CREATE_GAME,context)===true
+      &&this.auth?.canPreview?.(Permission.CREATE_GAME,context)===true);
+    if(!allowed())return;
+    const copy=PERIOD_CAPTURE_V95[I18n.getLocale?.()]||PERIOD_CAPTURE_V95.es;
+    const button=document.createElement("button");
+    button.type="button";button.id="btn-create-game-guided";
+    button.textContent=copy.guided;button.title=copy.guidedHint;
+    button.setAttribute("style",modeButtonStyle("quick"));
+    source.before(button);
+    button.addEventListener("click",()=>{
+      if(!allowed()||!source.isConnected||source.disabled||source.getAttribute("aria-disabled")==="true")return;
+      source.click();
+      container.querySelector("#btn-mode-fast")?.click();
+    });
   }
 
   /**
@@ -138,6 +177,14 @@ export class GameCaptureModesView extends GameLiveEditorView {
         || null;
       const game = this.games.find(row => String(row.id) === String(gameId));
       if (!game) return;
+      if(isResultOnlyV95(game)){
+        const copy=RESULT_ONLY_V95[I18n.getLocale?.()]||RESULT_ONLY_V95.es;
+        const actions=editButton?.parentElement||boxScoreButton?.parentElement;
+        if(!actions)return;
+        editButton?.remove();existingLiveButton?.remove();boxScoreButton?.remove();
+        const link=document.createElement("a");link.href="#/games/"+encodeURIComponent(game.id);link.textContent=copy.badge;link.setAttribute("style",modeButtonStyle("scope"));actions.prepend(link);
+        const note=document.createElement("p");note.textContent=copy.missing;note.dataset.iqState="pending";actions.appendChild(note);return;
+      }
 
       const locked = this._isGameLocked(game) || this._isTeamSeasonFrozen(teamId);
       const canEditGame = !locked && this._can(Permission.EDIT_GAME, game);
