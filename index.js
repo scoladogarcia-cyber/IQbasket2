@@ -857,7 +857,7 @@ export class IQBasketApp {
       window.history.replaceState(window.history.state,"","#/dashboard");
     }
     appContainer.innerHTML = LayoutView.wrap(
-      `<div id="dashboard-content-area"></div>`,
+      "",
       this.currentRoute,
       this.userRole,
       verifiedPackageIds,

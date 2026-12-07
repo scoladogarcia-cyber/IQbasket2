@@ -5,6 +5,7 @@
  */
 export const SEASON_DASHBOARD_V86 = Object.freeze({
   "es": {
+    "advancedMetrics": "Estadísticas avanzadas",
     "season": "Temporada",
     "gamesCount": "{count} partidos",
     "winShort": "V",
@@ -93,6 +94,7 @@ export const SEASON_DASHBOARD_V86 = Object.freeze({
     "quarterLabel": "Q{quarter}"
   },
   "ca": {
+    "advancedMetrics": "Estadístiques avançades",
     "season": "Temporada",
     "gamesCount": "{count} partits",
     "winShort": "V",
@@ -181,6 +183,7 @@ export const SEASON_DASHBOARD_V86 = Object.freeze({
     "quarterLabel": "Q{quarter}"
   },
   "en": {
+    "advancedMetrics": "Advanced statistics",
     "season": "Season",
     "gamesCount": "{count} games",
     "winShort": "W",
@@ -269,6 +272,7 @@ export const SEASON_DASHBOARD_V86 = Object.freeze({
     "quarterLabel": "Q{quarter}"
   },
   "fr": {
+    "advancedMetrics": "Statistiques avancées",
     "season": "Saison",
     "gamesCount": "{count} matchs",
     "winShort": "V",
