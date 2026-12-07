@@ -26,6 +26,7 @@ import {quickIntentV95,openQuickIntentV95} from "./domain/commercial/QuickAction
 import {isResultOnlyV95} from "./domain/games/ResultOnlyV95.js";
 import {STRICT_NAVIGATION_V95_ENABLED} from "./config/strict-navigation-v95.config.js";
 import {strictRouteAllowedV95} from "./domain/commercial/StrictRouteScopeV95.js";
+import {resolveCommercialShellV95} from "./services/commercial/CommercialRolloutServiceV95.js";
 import { AccountAccessError, AccountStatus, assertAccountActive } from "./security/accountStatus.js";
 import { LazyViewRegistry } from "./services/LazyViewRegistry.js";
 
@@ -842,17 +843,18 @@ export class IQBasketApp {
     });
 
     const dashboardContext={teamId:this.teamId,teamSeasonId:DataStore.getActiveTeamSeasonId?.()};
-    // The strict shell is release-gated until real endpoint enforcement.
-    let strictSnapshot=null;
-    if(STRICT_NAVIGATION_V95_ENABLED){
+    // Global flag permits lookup; the server decides each user's mode.
+    const rollout=await resolveCommercialShellV95({enabled:STRICT_NAVIGATION_V95_ENABLED,client:supabase,auth:this.permissionService,resolveStrict:async()=>{
       const {StrictNavigationSessionV95}=await import("./services/commercial/StrictNavigationSessionV95.js");
-      strictSnapshot=await new StrictNavigationSessionV95(supabase,this.permissionService).resolve(dashboardContext,DataStore);
-      if(!strictRouteAllowedV95(strictSnapshot,this.currentRoute,this.routeParams.id,DataStore.getGameById?.(this.routeParams.id))){
-        this.currentRoute="dashboard";this.routeParams={};
-        window.history.replaceState(window.history.state,"","#/dashboard");
-      }
-    }
+      return new StrictNavigationSessionV95(supabase,this.permissionService).resolve(dashboardContext,DataStore);
+    }});
+    const strictSnapshot=rollout.snapshot;
     const verifiedPackageIds=strictSnapshot&&!strictSnapshot.globalSuperadmin?strictSnapshot.grants.map(g=>g.packageId):await this.verifiedDashboardPackages(dashboardContext);
+    const legacyHomeDenied=!strictSnapshot&&PACKAGE_HOME_ROUTES.includes(this.currentRoute)&&!resolvePackageNavigation({role:this.userRole,verifiedPackageIds}).ids.includes(this.currentRoute.slice("package-".length).toUpperCase());
+    if(legacyHomeDenied||!strictRouteAllowedV95(strictSnapshot,this.currentRoute,this.routeParams.id,DataStore.getGameById?.(this.routeParams.id))){
+      this.currentRoute="dashboard";this.routeParams={};
+      window.history.replaceState(window.history.state,"","#/dashboard");
+    }
     appContainer.innerHTML = LayoutView.wrap(
       `<div id="dashboard-content-area"></div>`,
       this.currentRoute,

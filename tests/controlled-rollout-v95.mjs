@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {resolveCommercialShellV95} from "../services/commercial/CommercialRolloutServiceV95.js";
+const id="user",auth={getCurrentUser:()=>({id})},snapshot={status:"VERIFIED",grants:[],globalSuperadmin:false};
+let requests=0;
+const client=mode=>({rpc:async name=>{assert.equal(name,"iq_commercial_rollout_status_v95");requests++;return {data:{status:"VERIFIED",userId:id,mode}};}});
+const config={auth,resolveStrict:async()=>snapshot};
+assert.deepEqual(await resolveCommercialShellV95({...config,client:client("STRICT")}),{mode:"LEGACY",snapshot:null});
+assert.equal(requests,0);
+assert.deepEqual(await resolveCommercialShellV95({...config,enabled:true,client:client("LEGACY")}),{mode:"LEGACY",snapshot:null});
+assert.equal((await resolveCommercialShellV95({...config,enabled:true,client:client("STRICT")})).snapshot,snapshot);
+assert.equal((await resolveCommercialShellV95({...config,enabled:true,client:client("ADMIN"),resolveStrict:async()=>({...snapshot,globalSuperadmin:true})})).snapshot.globalSuperadmin,true);
+assert.equal((await resolveCommercialShellV95({...config,enabled:true,client:client("STRICT"),resolveStrict:async()=>({...snapshot,globalSuperadmin:true})})).mode,"UNAVAILABLE");
+assert.equal((await resolveCommercialShellV95({...config,enabled:true,client:client("UNKNOWN")})).snapshot.status,"UNAVAILABLE");
+assert.equal((await resolveCommercialShellV95({...config,enabled:true,client:{rpc:async()=>({data:{status:"VERIFIED",userId:"different",mode:"LEGACY"}})}})).mode,"UNAVAILABLE");
+assert.equal((await resolveCommercialShellV95({...config,enabled:true,client:{rpc:async()=>({error:{code:"PGRST202"}})}})).mode,"UNAVAILABLE");
+let current=id;const changingAuth={getCurrentUser:()=>({id:current})};
+assert.equal((await resolveCommercialShellV95({enabled:true,auth:changingAuth,client:client("STRICT"),resolveStrict:async()=>{current="other";return snapshot;}})).mode,"UNAVAILABLE");
+console.log("CONTROLLED_ROLLOUT_V95_OK");
