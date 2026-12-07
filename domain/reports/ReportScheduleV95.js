@@ -11,14 +11,14 @@ export function previousReportPeriodV95(cadence,localDate){
  else throw Error("INVALID_REPORT_CADENCE");
  return {from:iso(start),to:iso(end)};
 }
-export function reportDeliveryDecisionV95({schedule,authorization,period,providerReady=false,alreadyDelivered=false}={}){
- if(!schedule||schedule.status!=="ACTIVE"||!schedule.recipientUserId||!schedule.consentVersion||!schedule.consentAt)return {action:"SKIP",reason:"NOT_OPTED_IN"};
+export function reportDeliveryDecisionV95({schedule,authorization,period,localDate,providerReady=false,alreadyDelivered=false}={}){
+ if(!schedule||schedule.status!=="ACTIVE"||!schedule.id||!schedule.recipientUserId||!schedule.consentVersion||!schedule.consentAt||!Number.isFinite(Date.parse(schedule.consentAt)))return {action:"SKIP",reason:"NOT_OPTED_IN"};
  if(alreadyDelivered)return {action:"SKIP",reason:"ALREADY_DELIVERED"};
  if(!["IN_APP","EMAIL"].includes(schedule.channel)||!["TEAMS","COACHES","PLAYERS","FAMILIES"].includes(schedule.productId))return {action:"SKIP",reason:"UNKNOWN_SCHEDULE"};
  const subjectType=["TEAMS","COACHES"].includes(schedule.productId)?"TEAM":"PLAYER";
  if(schedule.subjectType!==subjectType||!schedule.subjectId||(subjectType==="TEAM"&&!schedule.teamSeasonId))return {action:"SKIP",reason:"INVALID_SCOPE"};
  if(authorization?.allowed!==true||authorization.recipientUserId!==schedule.recipientUserId||authorization.productId!==schedule.productId||authorization.subjectType!==schedule.subjectType||authorization.subjectId!==schedule.subjectId||(authorization.teamSeasonId??null)!==(schedule.teamSeasonId??null)||authorization.consentVersion!==schedule.consentVersion)return {action:"SKIP",reason:"ACCESS_OR_CONSENT_CHANGED"};
- try{if(dateOnly(period.from)>dateOnly(period.to))throw Error("PERIOD");}catch{return {action:"SKIP",reason:"INVALID_PERIOD"};}
+ try{const expected=previousReportPeriodV95(schedule.cadence,localDate);if(period.from!==expected.from||period.to!==expected.to||authorization.periodFrom!==period.from||authorization.periodTo!==period.to)throw Error("PERIOD");}catch{return {action:"SKIP",reason:"INVALID_PERIOD"};}
  if(schedule.channel==="EMAIL"&&providerReady!==true)return {action:"BLOCKED",reason:"DELIVERY_PROVIDER_NOT_CONFIGURED"};
  // The final send rechecks exactly the same authorization; e-mail contains a
  // private app link only, not a child's health/profile data or PDF attachment.

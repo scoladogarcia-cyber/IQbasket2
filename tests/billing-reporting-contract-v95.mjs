@@ -15,12 +15,14 @@ assert.equal(billingSnapshotDecisionV95({...c,previous:{eventId:"2",observedAt:"
 assert.deepEqual(previousReportPeriodV95("WEEKLY","2027-01-01"),{from:"2026-12-21",to:"2026-12-27"});
 assert.deepEqual(previousReportPeriodV95("MONTHLY","2024-03-01"),{from:"2024-02-01",to:"2024-02-29"});
 assert.throws(()=>previousReportPeriodV95("MONTHLY","2026-02-31"));
-const schedule={id:"s",status:"ACTIVE",recipientUserId:"u",consentVersion:"v1",consentAt:"2026-11-01",productId:"FAMILIES",subjectType:"PLAYER",subjectId:"p",channel:"EMAIL"};
-const authorization={allowed:true,recipientUserId:"u",consentVersion:"v1",productId:"FAMILIES",subjectType:"PLAYER",subjectId:"p"};
-const r={schedule,authorization,period:{from:"2026-11-01",to:"2026-11-30"}};
+const schedule={id:"s",status:"ACTIVE",recipientUserId:"u",consentVersion:"v1",consentAt:"2026-11-01",productId:"FAMILIES",subjectType:"PLAYER",subjectId:"p",cadence:"MONTHLY",channel:"EMAIL"};
+const authorization={allowed:true,recipientUserId:"u",consentVersion:"v1",productId:"FAMILIES",subjectType:"PLAYER",subjectId:"p",periodFrom:"2026-11-01",periodTo:"2026-11-30"};
+const r={schedule,authorization,localDate:"2026-12-07",period:{from:"2026-11-01",to:"2026-11-30"}};
 assert.equal(reportDeliveryDecisionV95(r).reason,"DELIVERY_PROVIDER_NOT_CONFIGURED");
 assert.equal(reportDeliveryDecisionV95({...r,providerReady:true}).action,"QUEUE_PRIVATE_REPORT");
 assert.equal(reportDeliveryDecisionV95({...r,providerReady:true,authorization:{...authorization,subjectId:"unrelated"}}).reason,"ACCESS_OR_CONSENT_CHANGED");
 assert.equal(reportDeliveryDecisionV95({...r,alreadyDelivered:true}).reason,"ALREADY_DELIVERED");
+assert.equal(reportDeliveryDecisionV95({...r,providerReady:true,period:{from:"2026-10-01",to:"2026-10-31"}}).reason,"INVALID_PERIOD");
+assert.equal(reportDeliveryDecisionV95({...r,providerReady:true,authorization:{...authorization,periodFrom:"2026-10-01"}}).reason,"INVALID_PERIOD");
 assert.equal(reportDeliveryDecisionV95({...r,schedule:{...schedule,status:"PAUSED"}}).reason,"NOT_OPTED_IN");
 console.log("V95_FUTURE_CONTRACTS_OK");
