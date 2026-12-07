@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {buildV95ReleaseBundle,V95_DRAFT_ORDER,V95_PROTECTED_TABLES} from "../domain/commercial/DatabaseReleaseBundleV95.js";
+const readDraft=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const rehearsal=buildV95ReleaseBundle({readDraft});
+assert.match(rehearsal,/V95_HISTORICAL_DATA_CHANGED/);
+assert.match(rehearsal,/rollback;\s*select 'V95_ROLLBACK_CONFIRMED'/);
+assert.equal((rehearsal.match(/^commit;$/gm)||[]).length,0);
+assert.equal(V95_DRAFT_ORDER.length,9);
+assert.equal(V95_PROTECTED_TABLES.length,50);
+assert.equal(new Set(V95_PROTECTED_TABLES).size,V95_PROTECTED_TABLES.length);
+assert.throws(()=>buildV95ReleaseBundle({readDraft,mode:"install"}),/BACKUP_AND_RESTORE/);
+const install=buildV95ReleaseBundle({readDraft,mode:"install",backupReference:"verified-backup",restoreReference:"verified-restore"});
+assert.match(install,/commit;\s*$/);
+assert.equal((install.match(/^commit;$/gm)||[]).length,1);
+assert.throws(()=>buildV95ReleaseBundle({readDraft:()=> "begin;\ncommit;\nrollback;\ncommit;"}),/TRANSACTION_BOUNDARY/);
+console.log("V95_RELEASE_BUNDLE_OK");

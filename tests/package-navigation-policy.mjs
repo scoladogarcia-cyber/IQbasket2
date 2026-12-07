@@ -75,3 +75,10 @@ await import("./result-only-metrics-v95.mjs");
 await import("./strict-session-integration-v95.mjs");
 
 await import("./local-assistant-v95.mjs");
+
+await import("./controlled-rollout-v95.mjs");
+
+await import("./database-release-bundle-v95.mjs");
+await import("./billing-reporting-contract-v95.mjs");
+
+await import("./additional-scope-guards-v95.mjs");
