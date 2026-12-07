@@ -14,6 +14,8 @@ import {observed} from "../../domain/commercial/PackageDashboardMetrics.js";
 import {essentialDashboard} from "../../domain/commercial/EssentialDashboardV95.js";
 import {renderEssentialDashboard,essentialCopy} from "./EssentialDashboardV95View.js";
 import {renderPeriodGuideV95} from "./PeriodGuideV95View.js";
+import {bindLocalAssistantV95} from "./LocalAssistantV95View.js";
+import {Permission} from "../../security/permissions.js";
 import {renderPeriodPresetsV95,bindPeriodPresetsV95} from "./PeriodPresetsV95View.js";
 import {quickActionsV95} from "../../domain/commercial/QuickActionsV95.js";
 import {QUICK_ACTION_V95} from "../../locales/quickActionV95.js";
@@ -110,7 +112,7 @@ export async function renderPackageHome(container,route,auth,context={}){
  function renderEssentialBody(data){
   if(data.empty)return renderBody(data);
   const summary=renderEssentialDashboard(essentialDashboard(id,data),{locale,label:k=>dict[k]||k,format:(v,s)=>observed(v)===null?dict.noData:new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(v)+s});
-  return summary+renderPeriodGuideV95(id,data,{locale})+`<details class="iq-pd-card" data-essential-advanced ${advancedOpen?"open":""}><summary style="cursor:pointer;font-weight:650;min-height:44px;padding:10px 0">${esc(essentialLabels.advanced)}</summary>${renderBody(data)}</details>`;
+  return summary+renderPeriodGuideV95(id,data,{locale})+`<div data-v95-local-assistant></div>`+`<details class="iq-pd-card" data-essential-advanced ${advancedOpen?"open":""}><summary style="cursor:pointer;font-weight:650;min-height:44px;padding:10px 0">${esc(essentialLabels.advanced)}</summary>${renderBody(data)}</details>`;
  }
  function filters(data){
   if(data?.history&&["PLAYERS","FAMILIES"].includes(id))return "";
@@ -144,6 +146,11 @@ export async function renderPackageHome(container,route,auth,context={}){
   <p class="iq-pd-note">${data?.history?esc(data.review?dict.familyReview:progressCopy.scope):t(id==="FAMILIES"?(data?.review?"familyReview":"familyNote"):id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${data&&!error&&!loading?renderQuickActions(data):""}${familySelector(data||last)}${filters(data||last)}
   <div role="status" aria-live="polite">${loading?t(data?"loadingDetails":"loading"):error?t(error==="period"?"invalidPeriod":error==="timeout"?"loadTimedOut":"unavailable"):data?.partial?t("partial"):""}</div>
   ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${data&&!error?(data.history?`<div data-individual-progress></div>${!data.review&&!data.historyOnly?`<details class="iq-pd-card"><summary>${esc(progressCopy.details)} · ${esc(scope.teamName||"")} ${esc(scope.seasonName||"")}</summary>${renderBody(data)}</details>`:""}`:` ${["PLAYERS","FAMILIES"].includes(id)&&!data.empty?`<p class="iq-pd-note" role="status">${esc(progressCopy.unavailable)}</p>`:""}${renderEssentialBody(data)}`):""}${data&&!error&&!data.review?links(data):""}</section>`;
+  if(data&&!error&&!loading&&!data.history&&!data.empty){
+   const scopeLabel=[...header,state.from,state.to].filter(Boolean).join(" · ");
+   const canExport=()=>current()&&["TEAMS","COACHES"].includes(id)&&auth.can?.(Permission.GENERATE_REPORT,scope)===true&&auth.canPreview?.(Permission.GENERATE_REPORT,scope)===true&&auth.can?.(Permission.EXPORT_REPORT,scope)===true&&auth.canPreview?.(Permission.EXPORT_REPORT,scope)===true&&(!context.strictSnapshot||context.strictSnapshot.globalSuperadmin||context.strictSnapshot.teamOperations.includes("TEAM_EXPORT"));
+   bindLocalAssistantV95(container.querySelector("[data-v95-local-assistant]"),id,data,{locale,label:k=>dict[k]||k,scopeLabel,canExport});
+  }
   if(data?.history&&!error){
    const pid=String(data.player?.player_id??data.player?.id??"");
    if(!progressStates.has(pid))progressStates.set(pid,{});

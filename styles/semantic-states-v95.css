@@ -60,3 +60,9 @@
 #app .v95-result-only button{background:var(--iq-state-selected-bg);color:var(--iq-state-selected-fg);font-weight:700}
 #app .v95-result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #app .v95-result-only fieldset{margin:8px 0;border:1px solid #c4b5fd;border-radius:8px;min-width:0}
+
+#app .v95-local-assistant{display:grid;gap:12px;min-width:0}
+#app .v95-local-assistant form,#app .v95-local-assistant label{display:grid;gap:8px;min-width:0}
+#app .v95-local-assistant button,#app .v95-local-assistant input{min-height:44px;border:1px solid #c4b5fd;border-radius:8px;padding:8px;max-width:100%;font:inherit}
+#app .v95-local-assistant button{background:var(--iq-state-selected-bg);color:var(--iq-state-selected-fg);font-weight:600}
+#app .v95-local-assistant [data-local-answer]{overflow-wrap:anywhere}

@@ -73,3 +73,5 @@ await import("./result-only-v95.mjs");
 await import("./result-only-metrics-v95.mjs");
 
 await import("./strict-session-integration-v95.mjs");
+
+await import("./local-assistant-v95.mjs");
