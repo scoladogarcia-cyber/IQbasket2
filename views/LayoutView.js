@@ -318,7 +318,8 @@ export class LayoutView {
     const packageAccess = resolvePackageNavigation({role:userRole,verifiedPackageIds});
     // Staged explicit snapshot, never inferred from local role or old plan features.
     const strictMode = strictSnapshot !== null;
-    const effectiveNavGroups = strictMode?buildStrictLicenseNavigation(navGroups,resolveStrictLicenseAccess(strictSnapshot)):buildPackageNavigation(navGroups,packageAccess);
+    const scopedNavGroups=strictMode&&!strictSnapshot.globalSuperadmin?navGroups.map(g=>({...g,items:g.items.map(i=>strictSnapshot.routeTargets?.[i.key]?{...i,route:i.key+"/"+encodeURIComponent(strictSnapshot.routeTargets[i.key])}:i)})):navGroups;
+    const effectiveNavGroups = strictMode?buildStrictLicenseNavigation(scopedNavGroups,resolveStrictLicenseAccess(strictSnapshot)):buildPackageNavigation(navGroups,packageAccess);
     const mobile=mobileNavigationV95(effectiveNavGroups,{role:userRole,strict:strictMode});
     const mobileQuickMarkup=mobile.quick.map(item=>`<a href="#/${item.route}" class="mobile-nav-item ${currentActiveKey===item.key?"active":""}" data-route-key="${item.key}"><svg class="mobile-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${item.svg}</svg><span class="mobile-label">${LayoutView.t(item.labelKey,item.fallback)}</span></a>`).join("");
     const desktopNavMarkup = effectiveNavGroups.map(group => `

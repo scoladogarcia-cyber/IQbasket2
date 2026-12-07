@@ -1,5 +1,6 @@
 /** Responsive, read-only landing dashboards. Existing routes and shell stay intact. */
 import {PACKAGE_NAVIGATION} from "../../config/package-navigation.config.js";
+import {strictRouteAllowedV95} from "../../domain/commercial/StrictRouteScopeV95.js";
 import {resolvePackageNavigation} from "../../domain/commercial/PackageNavigationPolicy.js";
 import {TranslationStore} from "../../services/TranslationStore.js";
 import {I18n} from "../../services/I18nService.js";
@@ -55,7 +56,7 @@ export async function renderPackageHome(container,route,auth,context={}){
  const req={};requests.set(container,req);
  const current=()=>requests.get(container)===req&&container.isConnected;
  const id=pkg?.id;
- if(!pkg||!access.ids.includes(id)||!service.allowed(id,id==="FAMILIES"?{}:context)){
+ if(!pkg||(context.strictSnapshot?!strictRouteAllowedV95(context.strictSnapshot,route):!access.ids.includes(id))||!service.allowed(id,id==="FAMILIES"?{}:context)){
   container.textContent=TranslationStore.t("packages.unavailable");return;
  }
  let state={playerId:"",from:"",to:"",familySeasonId:"",coachScope:"active",field:getPlayerValuation().field};
@@ -76,11 +77,13 @@ export async function renderPackageHome(container,route,auth,context={}){
  };
  const links=(data)=>{
   // Family links never fall back to a roster or other player. Use only scoped family routes.
-  const routes=id==="FAMILIES"?["family","family-advisor"]:pkg.routes;
+  const grant=context.strictSnapshot?.grants?.find(g=>g.packageId===id);
+  const routes=context.strictSnapshot&&!context.strictSnapshot.globalSuperadmin?(grant?.routeKeys||[]):id==="FAMILIES"?["family","family-advisor"]:pkg.routes;
   const scope=id==="FAMILIES"?{}:{...context,playerId:data?.player?.id,playerTeamId:context.teamId};
   return panel("quick",`<div class="iq-pd-linkgrid">${routes.filter(k=>labels[k]&&ROUTE_PERMISSIONS[k]&&auth.can?.(ROUTE_PERMISSIONS[k],scope)&&auth.canPreview?.(ROUTE_PERMISSIONS[k],scope)).map(k=>{
     const pid=id==="FAMILIES"?data?.player?.player_id:data?.player?.id;
-    const target=pid&&["family","passport","player360","nutrition"].includes(k)?k+"/"+encodeURIComponent(pid):k;
+    const targetId=context.strictSnapshot?.routeTargets?.[k]||pid;
+    const target=targetId&&["family","passport","player360","nutrition"].includes(k)?k+"/"+encodeURIComponent(targetId):k;
     return `<a href="#/${esc(target)}">${translate(labels[k])}</a>`;
   }).join("")}</div>`);
  };
@@ -115,7 +118,7 @@ export async function renderPackageHome(container,route,auth,context={}){
   const selected=data?.player?.player_id??data?.player?.id??state.playerId;
   const select=id!=="TEAMS"&&id!=="FAMILIES"&&!(id==="COACHES"&&state.coachScope==="mine")&&players.length?`<label>${t("player")}<select name="playerId">${id==="COACHES"?`<option value="">${t("all")}</option>`:""}${players.map(p=>{const pid=p.player_id??p.id;return `<option value="${esc(pid)}" ${String(pid)===String(selected)?"selected":""}>${esc(name(p)||dict.choosePlayer)}</option>`;}).join("")}</select></label>`:"";
   const seasons=id==="FAMILIES"&&data?.seasons?.length?`<label>${t("season")}<select name="familySeasonId"><option value="">${t("all")}</option>${data.seasons.map(s=>`<option value="${esc(s.team_season_id)}" ${String(s.team_season_id)===state.familySeasonId?"selected":""}>${esc([s.team_name,s.season_name].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`:"";
-  const coach=id==="COACHES"?`<label>${t("coachScope")}<select name="coachScope"><option value="active" ${state.coachScope==="active"?"selected":""}>${t("activeTeam")}</option><option value="mine" ${state.coachScope==="mine"?"selected":""}>${t("mySessions")}</option></select></label>`:"";
+  const coach=id==="COACHES"&&!context.strictSnapshot?`<label>${t("coachScope")}<select name="coachScope"><option value="active" ${state.coachScope==="active"?"selected":""}>${t("activeTeam")}</option><option value="mine" ${state.coachScope==="mine"?"selected":""}>${t("mySessions")}</option></select></label>`:"";
   return `<form class="iq-pd-filters">${coach}${select}${seasons}<label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${id==="PLAYERS"?`<label>${t("valuation")}<select name="field"><option value="pir" ${state.field==="pir"?"selected":""}>PIR</option><option value="efficiency" ${state.field==="efficiency"?"selected":""}>FIBA (EFF)</option></select></label>`:""}${renderPeriodPresetsV95(locale,state.from,state.to)}<button type="submit">${t("apply")}</button></form>`;
  }
  function familySelector(data){
@@ -128,7 +131,7 @@ export async function renderPackageHome(container,route,auth,context={}){
  }
  function renderQuickActions(data){
   if(data?.review||data?.empty)return "";
-  const available=quickActionsV95(id,auth,context);
+  const available=quickActionsV95(id,auth,context).filter(a=>!context.strictSnapshot||context.strictSnapshot.globalSuperadmin||context.strictSnapshot.teamOperations.includes(a.key==="game"?"GAME_CREATE":"TRAINING_CREATE"));
   if(!available.length)return "";
   const copy=QUICK_ACTION_V95[locale]||QUICK_ACTION_V95.es;
   return `<section class="iq-pd-card" data-v95-quick-actions><h2>${esc(copy.title)}</h2><div class="v95-quick-actions">${available.map(a=>`<a href="${esc(a.href)}">${esc(copy[a.key])}</a>`).join("")}</div></section>`;

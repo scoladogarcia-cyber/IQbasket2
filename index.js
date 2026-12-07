@@ -24,6 +24,8 @@ import { PACKAGE_HOME_ROUTES } from "./config/package-navigation.config.js";
 import { resolvePackageNavigation } from "./domain/commercial/PackageNavigationPolicy.js";
 import {quickIntentV95,openQuickIntentV95} from "./domain/commercial/QuickActionsV95.js";
 import {isResultOnlyV95} from "./domain/games/ResultOnlyV95.js";
+import {STRICT_NAVIGATION_V95_ENABLED} from "./config/strict-navigation-v95.config.js";
+import {strictRouteAllowedV95} from "./domain/commercial/StrictRouteScopeV95.js";
 import { AccountAccessError, AccountStatus, assertAccountActive } from "./security/accountStatus.js";
 import { LazyViewRegistry } from "./services/LazyViewRegistry.js";
 
@@ -743,7 +745,7 @@ export class IQBasketApp {
       playerTeamId: this.teamId || DataStore.getActiveTeamId?.() || null,
       gameId: routeGameId
     };
-    if (PACKAGE_HOME_ROUTES.includes(targetRoute) && this.isAuthenticated) {
+    if (PACKAGE_HOME_ROUTES.includes(targetRoute) && this.isAuthenticated && !STRICT_NAVIGATION_V95_ENABLED) {
       const access=resolvePackageNavigation({role:this.permissionService.getEffectiveRole(routeContext),verifiedPackageIds:await this.verifiedDashboardPackages(routeContext)});
       if(!access.ids.includes(targetRoute.slice("package-".length).toUpperCase())) {
         window.location.hash="#/dashboard"; this.currentRoute="dashboard"; this.routeParams={}; return;
@@ -840,12 +842,23 @@ export class IQBasketApp {
     });
 
     const dashboardContext={teamId:this.teamId,teamSeasonId:DataStore.getActiveTeamSeasonId?.()};
-    const verifiedPackageIds=await this.verifiedDashboardPackages(dashboardContext);
+    // The strict shell is release-gated until real endpoint enforcement.
+    let strictSnapshot=null;
+    if(STRICT_NAVIGATION_V95_ENABLED){
+      const {StrictNavigationSessionV95}=await import("./services/commercial/StrictNavigationSessionV95.js");
+      strictSnapshot=await new StrictNavigationSessionV95(supabase,this.permissionService).resolve(dashboardContext,DataStore);
+      if(!strictRouteAllowedV95(strictSnapshot,this.currentRoute,this.routeParams.id,DataStore.getGameById?.(this.routeParams.id))){
+        this.currentRoute="dashboard";this.routeParams={};
+        window.history.replaceState(window.history.state,"","#/dashboard");
+      }
+    }
+    const verifiedPackageIds=strictSnapshot&&!strictSnapshot.globalSuperadmin?strictSnapshot.grants.map(g=>g.packageId):await this.verifiedDashboardPackages(dashboardContext);
     appContainer.innerHTML = LayoutView.wrap(
       `<div id="dashboard-content-area"></div>`,
       this.currentRoute,
       this.userRole,
-      verifiedPackageIds
+      verifiedPackageIds,
+      strictSnapshot
     );
 
     LayoutView.bindMobileDrawerEvents();
@@ -855,9 +868,14 @@ export class IQBasketApp {
     const route = this.currentRoute;
     const contentArea = "dashboard-content-area";
 
+    if(strictSnapshot&&!strictSnapshot.globalSuperadmin&&route==="dashboard"){
+      const {renderStrictLandingV95}=await import("./views/commercial/StrictLandingV95View.js");
+      renderStrictLandingV95(document.getElementById(contentArea),strictSnapshot);
+      return;
+    }
     if(PACKAGE_HOME_ROUTES.includes(route)) {
       const {renderPackageHome}=await import("./views/commercial/PackageHomeView.js");
-      await renderPackageHome(document.getElementById(contentArea),route,this.permissionService,{...dashboardContext,verifiedPackageIds});
+      await renderPackageHome(document.getElementById(contentArea),route,this.permissionService,{...dashboardContext,verifiedPackageIds,strictSnapshot});
       if(route==="package-players"&&this.permissionService.getAuthenticatedRole()===UserRole.JUGADOR){const {mountTrainingSelfFeedback}=await import("./views/training/TrainingSelfFeedbackV93.js"); await mountTrainingSelfFeedback(document.getElementById(contentArea),supabase,this.permissionService);}
       return;
     }

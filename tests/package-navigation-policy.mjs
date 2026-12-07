@@ -71,3 +71,5 @@ await import("./period-presets-v95.mjs");
 await import("./result-only-v95.mjs");
 
 await import("./result-only-metrics-v95.mjs");
+
+await import("./strict-session-integration-v95.mjs");
