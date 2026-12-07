@@ -1,9 +1,9 @@
 -- Restore exact prior function definitions. Do not execute if subsequent function changes exist.
 begin;
 do $guard$ begin
- if position('iq_private.received_blocks_for_write_v95(' in pg_get_functiondef('iq_v21_private.save_capture(uuid,integer,integer,uuid[],jsonb,jsonb,jsonb)'::regprocedure))=0 then raise exception 'RECEIVED_BLOCKS_ROLLBACK_BASELINE_CHANGED';end if;
- if position('iq_private.received_blocks_for_write_v95(' in pg_get_functiondef('public.iq_core_ux_save_boxscore_correction(uuid,jsonb,jsonb,text,text,jsonb)'::regprocedure))=0 then raise exception 'RECEIVED_BLOCKS_ROLLBACK_BASELINE_CHANGED';end if;
- if position('iq_private.received_blocks_for_write_v95(' in pg_get_functiondef('public.iq_v7_save_manual_boxscore(uuid,uuid[],jsonb)'::regprocedure))=0 then raise exception 'RECEIVED_BLOCKS_ROLLBACK_BASELINE_CHANGED';end if;
+ if md5(pg_get_functiondef('iq_v21_private.save_capture(uuid,integer,integer,uuid[],jsonb,jsonb,jsonb)'::regprocedure))<>'89513cc6ecd72e09f226622089acf97f' then raise exception 'RECEIVED_BLOCKS_ROLLBACK_BASELINE_CHANGED';end if;
+ if md5(pg_get_functiondef('public.iq_core_ux_save_boxscore_correction(uuid,jsonb,jsonb,text,text,jsonb)'::regprocedure))<>'e4465d9ade1f21fe923f28a2b0b70de1' then raise exception 'RECEIVED_BLOCKS_ROLLBACK_BASELINE_CHANGED';end if;
+ if md5(pg_get_functiondef('public.iq_v7_save_manual_boxscore(uuid,uuid[],jsonb)'::regprocedure))<>'c1e9b35cf71b117d5aa931f31623b031' then raise exception 'RECEIVED_BLOCKS_ROLLBACK_BASELINE_CHANGED';end if;
 end;$guard$;
 CREATE OR REPLACE FUNCTION iq_v21_private.save_capture(p_game_id uuid, p_team_score integer DEFAULT NULL::integer, p_opponent_score integer DEFAULT NULL::integer, p_starter_ids uuid[] DEFAULT NULL::uuid[], p_stats jsonb DEFAULT NULL::jsonb, p_periods jsonb DEFAULT NULL::jsonb, p_events jsonb DEFAULT NULL::jsonb)
  RETURNS jsonb
