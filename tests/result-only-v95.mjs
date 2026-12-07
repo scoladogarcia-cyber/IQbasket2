@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {resultDraftV95,resultPeriodsV95,isResultOnlyV95} from "../domain/games/ResultOnlyV95.js";
+import {RESULT_ONLY_V95} from "../locales/resultOnlyV95.js";
+const d={date:"2026-12-01",opponent:" Rival ",venue:"Local",ours:65,theirs:58};
+assert.equal(resultDraftV95(d).opponent,"Rival");
+for(const invalid of [{ours:null},{ours:0,theirs:0},{ours:58},{ours:1.5},{date:"2026-02-30"},{opponent:"  "},{venue:"?"}])assert.throws(()=>resultDraftV95({...d,...invalid}));
+const g={capture_detail:"RESULT_ONLY",team_score:65,opponent_score:58};
+const rows=[{ours:15,theirs:14},{ours:20,theirs:14},{ours:15,theirs:15},{ours:15,theirs:15}];
+assert.equal(resultPeriodsV95(g,rows).length,4);
+assert.throws(()=>resultPeriodsV95(g,rows.slice(0,3)));
+assert.throws(()=>resultPeriodsV95(g,[...rows,{ours:1,theirs:0}]));
+assert.throws(()=>resultPeriodsV95({...g,capture_detail:"FULL"},rows));
+assert.equal(isResultOnlyV95({}),false);
+assert.equal(resultPeriodsV95({...g,team_score:70,opponent_score:60},[...rows,{ours:5,theirs:2}]).at(-1).period_type,"overtime");
+for(const l of ["ca","en","fr"])assert.deepEqual(Object.keys(RESULT_ONLY_V95[l]),Object.keys(RESULT_ONLY_V95.es));
+console.log("RESULT_ONLY_V95_OK");

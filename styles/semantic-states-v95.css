@@ -53,3 +53,10 @@
 #app .v95-period-presets button[aria-pressed=true] {background:var(--iq-state-selected-bg);color:var(--iq-state-selected-fg);font-weight:750}
 #app .v95-period-presets button:disabled {background:var(--iq-state-disabled-bg);color:var(--iq-state-disabled-fg);opacity:1;cursor:default}
 #app .v95-period-presets small {flex-basis:100%}
+
+#app .v95-result-only{max-width:680px;margin:auto;display:grid;gap:14px;padding:14px;min-width:0}
+#app .v95-result-only form,#app .v95-result-only label{display:grid;gap:8px;min-width:0}
+#app .v95-result-only input,#app .v95-result-only select,#app .v95-result-only button{min-height:44px;width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid #c4b5fd;border-radius:8px}
+#app .v95-result-only button{background:var(--iq-state-selected-bg);color:var(--iq-state-selected-fg);font-weight:700}
+#app .v95-result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#app .v95-result-only fieldset{margin:8px 0;border:1px solid #c4b5fd;border-radius:8px;min-width:0}

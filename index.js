@@ -23,6 +23,7 @@ import { ROUTE_PERMISSIONS } from "./security/permissions.js";
 import { PACKAGE_HOME_ROUTES } from "./config/package-navigation.config.js";
 import { resolvePackageNavigation } from "./domain/commercial/PackageNavigationPolicy.js";
 import {quickIntentV95,openQuickIntentV95} from "./domain/commercial/QuickActionsV95.js";
+import {isResultOnlyV95} from "./domain/games/ResultOnlyV95.js";
 import { AccountAccessError, AccountStatus, assertAccountActive } from "./security/accountStatus.js";
 import { LazyViewRegistry } from "./services/LazyViewRegistry.js";
 
@@ -858,6 +859,15 @@ export class IQBasketApp {
       const {renderPackageHome}=await import("./views/commercial/PackageHomeView.js");
       await renderPackageHome(document.getElementById(contentArea),route,this.permissionService,{...dashboardContext,verifiedPackageIds});
       if(route==="package-players"&&this.permissionService.getAuthenticatedRole()===UserRole.JUGADOR){const {mountTrainingSelfFeedback}=await import("./views/training/TrainingSelfFeedbackV93.js"); await mountTrainingSelfFeedback(document.getElementById(contentArea),supabase,this.permissionService);}
+      return;
+    }
+    // Score-only records are not opened in legacy editors that initialize unknown data to zero.
+    const resultGameRoutes=new Set(["games","game","partidos","live","hud","live-hud","easy-entry","easy","entrada-facil","live-entry","boxscore","registro"]);
+    const selectedGame=this.routeParams.id&&resultGameRoutes.has(route)?DataStore.getGameById?.(this.routeParams.id):null;
+    const createResult=["games","game","partidos"].includes(route)&&this.routeParams.id==="result";
+    if(createResult||isResultOnlyV95(selectedGame)){
+      const {renderResultOnlyV95}=await import("./views/games/ResultOnlyV95View.js");
+      await renderResultOnlyV95(document.getElementById(contentArea),{client:supabase,auth:this.permissionService,scope:dashboardContext,id:createResult?null:selectedGame.id,readOnly:!["games","game","partidos"].includes(route)});
       return;
     }
     switch (route) {

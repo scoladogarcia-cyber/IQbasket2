@@ -33,7 +33,7 @@ jobs:
           CONTAINER_ID: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          for file in tests/sql/v95-commercial-fixture.sql supabase/drafts/20261207_product_licenses_v95.sql supabase/drafts/20261207_license_admin_v95.sql supabase/drafts/20261207_product_operations_v95.sql tests/sql/v95-commercial-assertions.sql; do
+          for file in tests/sql/v95-commercial-fixture.sql supabase/drafts/20261207_product_licenses_v95.sql supabase/drafts/20261207_license_admin_v95.sql supabase/drafts/20261207_product_operations_v95.sql tests/sql/v95-commercial-assertions.sql tests/sql/v95-result-fixture.sql supabase/drafts/20261207_result_only_v95.sql tests/sql/v95-result-assertions.sql; do
             echo "Testing $file"
             docker exec -i "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$file"
           done
