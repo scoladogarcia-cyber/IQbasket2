@@ -236,6 +236,13 @@ export class LiveScoreHUDViewV44 extends LiveScoreHUDViewV42Safe {
   _recordPlayerAction(playerId, actionKey) {
     const player = this.roster.find(item => String(item.id) === String(playerId));
     const action = this._getActionLabelSpanish(actionKey);
+    if(actionKey==="blocks_received"){
+      const row=projectLivePlayerStats({roster:this.roster,events:this.playByPlayEvents,baselines:this.playerStatBaselines}).find(r=>String(r.player_id)===String(playerId));
+      if(!row||Number(row.blocks_received||0)>=Number(row.fg2_attempted||0)-Number(row.fg2_made||0)+Number(row.fg3_attempted||0)-Number(row.fg3_made||0)){
+        this.pendingPlayerActionKey=null;this.activeModal=null;this._closeModalLayer();
+        this._setActionConfirmation("Registra primero el tiro de campo fallado de este jugador.","hint");this._renderHUD();return;
+      }
+    }
     this.pendingPlayerActionKey = null;
     this.activeModal = null;
     this._closeModalLayer();
@@ -301,7 +308,7 @@ export class LiveScoreHUDViewV44 extends LiveScoreHUDViewV42Safe {
   _refreshActaProjectionUi(playerStatsMap) {
     let totals = {
       min: 0, pts: 0, t2m: 0, t2a: 0, t3m: 0, t3a: 0,
-      ftm: 0, fta: 0, reb: 0, ast: 0, fouls: 0, pir: 0
+      ftm: 0, fta: 0, reb: 0, ast: 0, fouls: 0, pir: 0, blkReceived: 0
     };
 
     this.container?.querySelectorAll?.("tr[data-player-id]").forEach(row => {
@@ -349,6 +356,9 @@ export class LiveScoreHUDViewV44 extends LiveScoreHUDViewV42Safe {
       totals.ast += statNumber(st.ast);
       totals.fouls += statNumber(st.fouls);
       totals.pir += statNumber(pir);
+      totals.blkReceived += statNumber(st.blkReceived);
+      const receivedCell=row.querySelector("[data-acta-blocks-received]");
+      if(receivedCell)receivedCell.textContent=String(st.blkReceived);
     });
 
     const footer = this.container?.querySelector?.("tfoot tr");
@@ -362,6 +372,8 @@ export class LiveScoreHUDViewV44 extends LiveScoreHUDViewV42Safe {
     if (cells[7]) cells[7].textContent = String(totals.ast);
     if (cells[8]) cells[8].textContent = String(totals.fouls);
     if (cells[9]) cells[9].textContent = String(totals.pir);
+    const receivedTotal=footer?.querySelector("[data-acta-blocks-received-total]");
+    if(receivedTotal)receivedTotal.textContent=String(totals.blkReceived);
   }
 
   _bindActaEvents(playerStatsMap, expectedSumMinutes, totalGameMinutes) {

@@ -4,7 +4,7 @@ const arr=v=>Array.isArray(v)?v:[];
 const value=(r,...keys)=>observed(keys.map(k=>r[k]).find(v=>v!==null&&v!==undefined&&v!==""));
 const total=values=>values.some(v=>v===null)?null:values.reduce((a,b)=>a+b,0);
 const avg=values=>values.length?total(values)===null?null:total(values)/values.length:null;
-export const PROGRESS_METRICS=["minutes","points","rebounds","assists","steals","blocks","turnovers","pir","efficiency","training"];
+export const PROGRESS_METRICS=["minutes","points","rebounds","assists","steals","blocks","blocksReceived","turnovers","pir","efficiency","training"];
 export function progressSeasons(snapshot){
  const groups=new Map();
  for(const s of arr(snapshot?.seasons)){
@@ -19,7 +19,7 @@ export function progressSeasons(snapshot){
 }
 function gameMetrics(r){
  const off=value(r,"off_reb","rebounds_offensive"),def=value(r,"def_reb","rebounds_defensive");
- return {minutes:value(r,"minutes"),points:value(r,"points"),rebounds:off===null||def===null?null:off+def,assists:value(r,"assists"),steals:value(r,"steals"),blocks:value(r,"blocks_made","blocks"),turnovers:value(r,"turnovers"),pir:valuation(r,"pir"),efficiency:valuation(r,"efficiency")};
+ return {minutes:value(r,"minutes"),points:value(r,"points"),rebounds:off===null||def===null?null:off+def,assists:value(r,"assists"),steals:value(r,"steals"),blocks:value(r,"blocks_made","blocks"),blocksReceived:value(r,"blocks_received","blocksReceived"),turnovers:value(r,"turnovers"),pir:valuation(r,"pir"),efficiency:valuation(r,"efficiency")};
 }
 function unique(items,key){const seen=new Set();for(const item of items){if(!item[key]||seen.has(item[key]))throw Error("INDIVIDUAL_PROGRESS_DUPLICATE");seen.add(item[key]);}return items;}
 export function individualProgress(snapshot,{seasonId="",teamSeasonId="",from="",to=""}={}){

@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {receivedBlocksTotalV95} from "../domain/stats/ReceivedBlocksV95.js";
+import {individualProgress,progressSeries} from "../domain/commercial/IndividualProgressV94.js";
+assert.equal(receivedBlocksTotalV95([{blocks_received:2},{blocksReceived:0}]),2);
+assert.equal(receivedBlocksTotalV95([{blocks_received:0}]),0);
+assert.equal(receivedBlocksTotalV95([{blocks_received:2},{}]),null);
+assert.equal(receivedBlocksTotalV95([]),null);
+assert.equal(receivedBlocksTotalV95([{blocks_received:-1}]),null);
+const snap={allowed:true,seasons:[{season_id:"s",team_season_id:"ts",game_access:true,training_access:true}],games:[{game_id:"a",season_id:"s",team_season_id:"ts",date:"2026-01-01",minutes:10,blocks_received:2},{game_id:"b",season_id:"s",team_season_id:"ts",date:"2026-01-02",minutes:12,blocks_received:0}],training:[]};
+assert.equal(individualProgress(snap).totals.blocksReceived,2);
+assert.deepEqual(progressSeries(individualProgress(snap),"blocksReceived",true).map(p=>p.value),[2,2]);
+delete snap.games[1].blocks_received;
+assert.equal(individualProgress(snap).totals.blocksReceived,null);
+assert.deepEqual(progressSeries(individualProgress(snap),"blocksReceived",true).map(p=>p.value),[2,null]);
