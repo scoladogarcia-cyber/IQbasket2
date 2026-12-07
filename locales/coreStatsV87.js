@@ -1,6 +1,7 @@
 /** Versioned locale overrides for the lazy Team and Advanced Stats views. */
 export const CORE_STATS_V87 = Object.freeze({
   "es": {
+    "stats.v95.receivedBlocks": "Tapones recibidos",
     "competition": "Competición",
     "primary_color": "Color principal",
     "total_points": "Puntos totales",
@@ -37,6 +38,7 @@ export const CORE_STATS_V87 = Object.freeze({
     "stats.v87.astTo": "Ratio AST/TO"
   },
   "ca": {
+    "stats.v95.receivedBlocks": "Taps rebuts",
     "competition": "Competició",
     "primary_color": "Color principal",
     "total_points": "Punts totals",
@@ -73,6 +75,7 @@ export const CORE_STATS_V87 = Object.freeze({
     "stats.v87.astTo": "Ràtio AST/TO"
   },
   "en": {
+    "stats.v95.receivedBlocks": "Blocks received",
     "competition": "Competition",
     "primary_color": "Primary color",
     "total_points": "Total points",
@@ -109,6 +112,7 @@ export const CORE_STATS_V87 = Object.freeze({
     "stats.v87.astTo": "AST/TO ratio"
   },
   "fr": {
+    "stats.v95.receivedBlocks": "Tirs contrés",
     "competition": "Compétition",
     "primary_color": "Couleur principale",
     "total_points": "Points au total",

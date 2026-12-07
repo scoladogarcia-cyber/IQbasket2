@@ -24,7 +24,7 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
  const fmt=v=>v==null||!Number.isFinite(Number(v))?"N/D":esc(new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(Number(v)));
  const name=id=>seasons.find(s=>s.id===id)?.name||copy.all;
  const options=(value,items)=>items.map(([k,v])=>`<option value="${esc(k)}" ${k===value?"selected":""}>${esc(v)}</option>`).join("");
- const metrics=["minutes","points","rebounds","assists","steals","blocks","turnovers","pir","efficiency","training"];
+ const metrics=PROGRESS_METRICS;
  const card=(label,v)=>`<article class="iq-pd-kpi"><span>${t(label)}</span><strong>${fmt(v)}${label==="attendance"&&v!=null?"%":""}</strong></article>`;
  const plot=(series,labels)=>{
   const validValues=series.flatMap(s=>s.map(p=>p.value).filter(v=>v!==null));

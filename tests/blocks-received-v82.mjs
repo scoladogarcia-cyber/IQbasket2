@@ -66,3 +66,10 @@ assert.match(store,/if \(formattedEvents\.length > 0\) \{/);
 assert.match(store,/if \(formattedStats\.length > 0\) \{/);
 assert.match(store,/this\.gameEvents=priorLocalState\.gameEvents/);
 console.log("PASS V82: blocked shots received, PIR/EFF, live event projector, UI bindings and non-destructive caches.");
+
+await import("./received-blocks-v95.mjs");
+const baseHud=read("views/LiveScoreHUDView.js");
+assert.match(baseHud,/blocks_received: st\.blkReceived/);
+assert.doesNotMatch(baseHud,/blocks_received: 0,/);
+assert.match(read("views/LiveScoreHUDViewV38.js"),/blocks_received: Object\.freeze/);
+assert.match(read("views/LiveScoreHUDViewV40.js"),/"blocks_received"/);

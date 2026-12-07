@@ -22,7 +22,8 @@ const FAST_ACTIONS = Object.freeze({
   turnovers: Object.freeze({ label: "PER", title: "Pérdida", points: 0, made: false, shot: false, tone: "warn" }),
   fouls_committed: Object.freeze({ label: "FC", title: "Falta cometida", points: 0, made: false, shot: false, tone: "warn" }),
   fouls_drawn: Object.freeze({ label: "FR", title: "Falta recibida", points: 0, made: false, shot: false, tone: "neutral" }),
-  blocks_made: Object.freeze({ label: "TAP", title: "Tapón", points: 0, made: false, shot: false, tone: "skill" })
+  blocks_made: Object.freeze({ label: "TAP", title: "Tapón realizado", points: 0, made: false, shot: false, tone: "skill" }),
+  blocks_received: Object.freeze({ label: "TAP REC", title: "Tapón recibido (registra antes el tiro fallado)", points: 0, made: false, shot: false, tone: "warn" })
 });
 
 function actionButtonClass(action) {

@@ -65,7 +65,18 @@ const result = await page.evaluate(async () => {
   await new Promise(resolve => setTimeout(resolve, 0));
   const reboundStats = view._buildLivePayload().stats.find(row => row.player_id === players[0].id) || null;
 
+  // Actual action in the current HUD: first reject an unmatched block,
+  // then attribute a missed shot and a block without incrementing FGA twice.
+  const receivedButton=container.querySelector('[data-fast-action="blocks_received"]');
+  receivedButton?.click();
+  document.querySelectorAll("[data-v44-player-action-id]")[2]?.click();
+  const rejected=view._buildLivePayload().stats.find(r=>r.player_id===players[2].id)?.blocks_received;
+  view._recordPlayerAction(players[2].id,"fg2_attempted");
+  container.querySelector('[data-fast-action="blocks_received"]')?.click();
+  document.querySelectorAll("[data-v44-player-action-id]")[2]?.click();
+  const receivedStats=view._buildLivePayload().stats.find(r=>r.player_id===players[2].id);
   return {
+    receivedButton:!!receivedButton,rejected,received:receivedStats?.blocks_received,attempts:receivedStats?.fg2_attempted,
     pickerVisible: Boolean(picker),
     activeCount: activeButtons.length,
     benchVisible,
@@ -93,6 +104,10 @@ assert.equal(result.toastPosition, "fixed", "La confirmación debe verse aunque 
 assert.match(result.toastText, /Asistencia/);
 assert.equal(result.feedHasPlayer, true);
 assert.equal(result.reboundCount, 1, "El rebote también debe proyectarse al BoxScore.");
+assert.equal(result.receivedButton,true);
+assert.equal(result.rejected,0);
+assert.equal(result.received,1);
+assert.equal(result.attempts,1);
 
 await browser.close();
 console.log(`V44 live BoxScore + active-player attribution browser smoke OK (${browserName})`);
