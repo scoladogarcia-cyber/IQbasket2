@@ -20,6 +20,10 @@ import { Permission } from "../security/PermissionService.js";
 import { BoxScoreCalculator } from "../domain/stats/BoxScoreCalculator.js";
 import { AdvancedPlayerStatsCalculator } from "../domain/stats/AdvancedPlayerStatsCalculator.js";
 import { StatsAggregator } from "../domain/stats/StatsAggregator.js";
+import { Player360BenchmarkPanelV58 } from "./player360/Player360BenchmarkPanelV58.js";
+import { canViewTeamBenchmark } from "../services/player360/BenchmarkService.js";
+import { IndividualProgressService } from "../services/commercial/IndividualProgressService.js";
+import { mountPersonalIntelligence, copyFor, escape as intelEscape } from "./player360/PlayerIntelligenceRenderer.js";
 import { preparePlayerPhoto } from "../services/player/PlayerPhotoService.js";
 
 export class PlayerStatsView {
@@ -157,74 +161,6 @@ export class PlayerStatsView {
         </svg>
         <div style="display: flex; justify-content: space-between; font-size: 10px; color: #64748b; font-weight: 700; margin-top: 6px;">
           ${dataPoints.map(p => `<span>${p.label}</span>`).join("")}
-        </div>
-      </div>
-    `;
-  }
-
-  _renderRadarChartSVG(playerMetrics, teamMetrics) {
-    const categories = [
-      { key: "pts", label: this.t("points", "Puntos"), max: 20 },
-      { key: "reb", label: this.t("rebounds", "Rebotes"), max: 10 },
-      { key: "ast", label: this.t("assists", "Asistencias"), max: 8 },
-      { key: "stl", label: this.t("steals", "Robos"), max: 5 },
-      { key: "blk", label: this.t("blocks", "Tapones"), max: 3 },
-      { key: "efg", label: "eFG%", max: 100 }
-    ];
-
-    const size = 280;
-    const center = size / 2;
-    const radius = 90;
-    const angleStep = (Math.PI * 2) / categories.length;
-
-    const getPolyPoints = (metrics) => {
-      return categories.map((cat, i) => {
-        const angle = i * angleStep - Math.PI / 2;
-        const val = Math.min(cat.max, metrics[cat.key] || 0);
-        const r = (val / cat.max) * radius;
-        const x = center + r * Math.cos(angle);
-        const y = center + r * Math.sin(angle);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(" ");
-    };
-
-    const playerPoly = getPolyPoints(playerMetrics);
-    const teamPoly = getPolyPoints(teamMetrics);
-
-    const circles = [0.25, 0.5, 0.75, 1].map(rRatio => {
-      return `<circle cx="${center}" cy="${center}" r="${radius * rRatio}" fill="none" stroke="#e2e8f0" stroke-dasharray="2 2"/>`;
-    }).join("");
-
-    const axes = categories.map((cat, i) => {
-      const angle = i * angleStep - Math.PI / 2;
-      const x = center + radius * Math.cos(angle);
-      const y = center + radius * Math.sin(angle);
-      const lx = center + (radius + 24) * Math.cos(angle);
-      const ly = center + (radius + 16) * Math.sin(angle);
-
-      return `
-        <line x1="${center}" y1="${center}" x2="${x}" y2="${y}" stroke="#cbd5e1" stroke-width="1" />
-        <text x="${lx}" y="${ly}" font-size="10" font-weight="700" fill="#475569" text-anchor="middle" dominant-baseline="central">${cat.label}</text>
-      `;
-    }).join("");
-
-    return `
-      <div style="display: flex; flex-direction: column; align-items: center; width: 100%;">
-        <svg viewBox="0 0 ${size} ${size}" style="width: 100%; max-width: 280px; height: auto;">
-          ${circles}
-          ${axes}
-          <polygon points="${teamPoly}" fill="rgba(249, 115, 22, 0.25)" stroke="#f97316" stroke-width="2" />
-          <polygon points="${playerPoly}" fill="rgba(30, 58, 138, 0.35)" stroke="#1e3a8a" stroke-width="2.5" />
-        </svg>
-        <div style="display: flex; gap: 20px; margin-top: 14px; font-size: 12px; font-weight: 700;">
-          <span style="color: #1e3a8a; display: flex; align-items: center; gap: 6px;">
-            <span style="width: 12px; height: 12px; background: #1e3a8a; border-radius: 3px; display: inline-block;"></span>
-            ${this.t("player", "Jugador")}
-          </span>
-          <span style="color: #f97316; display: flex; align-items: center; gap: 6px;">
-            <span style="width: 12px; height: 12px; background: #f97316; border-radius: 3px; display: inline-block;"></span>
-            ${this.t("team_avg", "Media del Equipo")}
-          </span>
         </div>
       </div>
     `;
@@ -418,6 +354,8 @@ export class PlayerStatsView {
   }
 
   _renderTabContent(playerId) {
+    // Comparison reads raw, authorized rows; do not calculate from legacy cache.
+    if (this.activeTab === "comparacion") return '<div data-player-intelligence></div>';
     const p = this.selectedPlayer || {};
     const stats = (this.playerStats || []).filter(s => String(s.player_id ?? s.playerId) === String(playerId) && Number(s.minutes ?? s.minutesPlayed ?? 0) > 0);
     const gp = stats.length;
@@ -621,65 +559,6 @@ export class PlayerStatsView {
             }
           }
         </style>
-      `;
-    }
-
-    // 5. COMPARATIVA
-    if (this.activeTab === "comparacion") {
-      const pAvgs = {
-        pts: gp > 0 ? totPts / gp : 0,
-        reb: gp > 0 ? totReb / gp : 0,
-        ast: gp > 0 ? totAst / gp : 0,
-        stl: gp > 0 ? totStl / gp : 0,
-        blk: gp > 0 ? totBlk / gp : 0,
-        efg: Number(efg)
-      };
-
-      const tAvgs = { pts: 5.2, reb: 3.5, ast: 1.2, stl: 0.8, blk: 0.3, efg: 35.0 };
-
-      const barItems = [
-        { label: this.t("points", "Puntos"), pVal: pAvgs.pts, tVal: tAvgs.pts, max: 20 },
-        { label: this.t("rebounds", "Rebotes"), pVal: pAvgs.reb, tVal: tAvgs.reb, max: 10 },
-        { label: this.t("assists", "Asistencias"), pVal: pAvgs.ast, tVal: tAvgs.ast, max: 8 },
-        { label: this.t("steals", "Robos"), pVal: pAvgs.stl, tVal: tAvgs.stl, max: 5 },
-        { label: this.t("blocks", "Tapones"), pVal: pAvgs.blk, tVal: tAvgs.blk, max: 3 },
-        { label: "eFG%", pVal: pAvgs.efg, tVal: tAvgs.efg, max: 100 }
-      ];
-
-      const barsMarkup = barItems.map(item => {
-        const pWidth = Math.min(100, (item.pVal / item.max) * 100);
-        const tWidth = Math.min(100, (item.tVal / item.max) * 100);
-
-        return `
-          <div style="display: flex; flex-direction: column; gap: 4px;">
-            <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #475569;">
-              <span>${item.label}</span>
-              <span>${item.pVal.toFixed(1)} vs ${item.tVal.toFixed(1)}</span>
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 3px; background: #f8fafc; padding: 4px; border-radius: 6px;">
-              <div style="background: #1e3a8a; height: 10px; width: ${Math.max(4, pWidth)}%; border-radius: 3px;" title="Jugador: ${item.pVal.toFixed(1)}"></div>
-              <div style="background: #f97316; height: 10px; width: ${Math.max(4, tWidth)}%; border-radius: 3px;" title="Media del Equipo: ${item.tVal.toFixed(1)}"></div>
-            </div>
-          </div>
-        `;
-      }).join("");
-
-      return `
-        <div style="display: flex; flex-direction: column; gap: 20px;">
-          <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
-            <h4 style="margin: 0 0 16px 0; font-size: 12px; font-weight: 800; color: #0f172a; text-transform: uppercase;">JUGADOR VS MEDIA DEL EQUIPO</h4>
-            <div style="display: flex; flex-direction: column; gap: 12px;">${barsMarkup}</div>
-            <div style="display: flex; justify-content: center; gap: 16px; margin-top: 16px; font-size: 11px; font-weight: 700;">
-              <span style="color: #1e3a8a; display: flex; align-items: center; gap: 4px;"><span style="width: 10px; height: 10px; background: #1e3a8a; border-radius: 2px;"></span> ${this.t("player", "Jugador")}</span>
-              <span style="color: #f97316; display: flex; align-items: center; gap: 4px;"><span style="width: 10px; height: 10px; background: #f97316; border-radius: 2px;"></span> ${this.t("team_avg", "Media del Equipo")}</span>
-            </div>
-          </div>
-
-          <div style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px;">
-            <h4 style="margin: 0 0 16px 0; font-size: 12px; font-weight: 800; color: #0f172a; text-transform: uppercase;">RADAR COMPARATIVO</h4>
-            ${this._renderRadarChartSVG(pAvgs, tAvgs)}
-          </div>
-        </div>
       `;
     }
 
@@ -896,6 +775,29 @@ export class PlayerStatsView {
           setPlayerValuation(event.currentTarget.value);
           renderDetail();
         });
+
+        // The comparison mount owns a fresh root on every player/tab change.
+        if (this.activeTab === "comparacion") {
+          const root = container.querySelector("[data-player-intelligence]");
+          const teamId = this.teamId, teamSeasonId = DataStore.getActiveTeamSeasonId?.(teamId);
+          const context = { playerId, playerTeamId: teamId, teamId, teamSeasonId };
+          const locale = I18n.getLocale?.() || "es", copy = copyFor(locale);
+          const role = this.auth?.getAuthenticatedRole?.();
+          if (root && ["JUGADOR", "FAMILIA_TUTOR"].includes(role)) {
+            root.textContent = copy.loading;
+            void new IndividualProgressService(this.supabase).load(playerId, role === "JUGADOR" ? "PLAYERS" : "FAMILIES").then(history => {
+              if (!root.isConnected) return;
+              const active = history.seasons.find(s => s.team_season_id === teamSeasonId && s.game_access === true);
+              if (!active) { root.textContent = copy.denied; return; }
+              mountPersonalIntelligence(root, history.games.filter(g => g.team_season_id === teamSeasonId), locale);
+            }).catch(() => { if (root.isConnected) root.textContent = copy.unavailable; });
+          } else if (root && canViewTeamBenchmark(this.auth, context)) {
+            void new Player360BenchmarkPanelV58({
+              client: this.supabase, auth: this.auth,
+              getContext: () => ({ ...context, players: this.players, team: DataStore.getTeamById?.(teamId) || {} })
+            }).mount(root);
+          } else if (root) root.innerHTML = '<p>' + intelEscape(copy.denied) + '</p>';
+        }
 
         // Eventos de Pestañas
         container.querySelectorAll(".tab-btn").forEach(btn => {

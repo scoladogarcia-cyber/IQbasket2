@@ -190,3 +190,6 @@ class MemoryStorage {
 }
 
 console.log("V58 offline + Training Intelligence + Benchmark contracts: OK");
+
+// Player Intelligence regression suite: actual data, scopes, missingness and distribution.
+await import("./player-intelligence-v96.mjs");

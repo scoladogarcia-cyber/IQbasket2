@@ -1,4 +1,6 @@
 /** Accessible, responsive individual history view. Filtering is over authorized rows only. */
+import {mountPersonalIntelligence} from "../player360/PlayerIntelligenceRenderer.js";
+import {inPeriod} from "../../domain/commercial/PackageDashboardMetrics.js";
 import {individualProgress,progressSeasons,progressSeries,PROGRESS_METRICS} from "../../domain/commercial/IndividualProgressV94.js";
 import {INDIVIDUAL_PROGRESS_LOCALES} from "../../locales/individualProgressV94.js";
 import {essentialIndividual} from "../../domain/commercial/EssentialDashboardV95.js";
@@ -55,9 +57,18 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   ${renderPeriodGuideV95(profile,a,{locale,individual:true})}<div data-v95-local-assistant></div>
   <div class="iq-pd-card"><h2>${t("title")}</h2><div class="progress-controls"><label>${t("metric")}<select data-progress-metric>${options(state.metric,metrics.map(k=>[k,copy[k]]))}</select></label><label>${t("cumulative")}<select data-progress-mode>${options(state.cumulative?"total":"per",[["total",copy.cumulative],["per",copy.perGame]])}</select></label></div>${second?`<p class="iq-pd-note">${t("compareNote")}</p>`:""}${plot(allSeries,labels)}
   <details><summary>${t("data")}</summary>${table([copy.date,copy[state.metric],copy.cumulative],raw.map((r,i)=>[r.date,r[state.metric],accumulated[i]?.value]))}</details></div>
+  <div data-private-intelligence></div>
   <details class="iq-pd-card" data-progress-advanced ${state.advancedOpen?"open":""}><summary>${esc(essentialCopy(locale).advanced)}</summary><h2>${t("totals")}</h2><div class="iq-pd-kpis">${stats.filter(k=>k!=="minutes").map(k=>card(k,a.totals[k])).join("")}</div><h2>${t("average")}</h2>${table([copy.metric,name(state.seasonId)],stats.map(k=>[copy[k],a.averages[k]]))}</details>
   ${second?`<div class="iq-pd-card"><h2>${t("comparison")}</h2><p class="iq-pd-note">${t("compareNote")}</p>${table([copy.metric,name(state.seasonId),name(state.compareId)],[[copy.games,first.games,second.games],[copy.sessions,first.sessions,second.sessions],...stats.map(k=>[copy[k]+" · "+copy.totals,first.totals[k],second.totals[k]]),...stats.map(k=>[copy[k]+" · "+copy.average,first.averages[k],second.averages[k]])])}</div>`:""}</section>`;
   bindLocalAssistantV95(root.querySelector("[data-v95-local-assistant]"),profile,a,{locale,individual:true,label:k=>copy[k]||k});
+  const intelligenceRoot=root.querySelector("[data-private-intelligence]");
+  // Honor the same per-context game-access field as the progression dashboard.
+  const scopes=snapshot.seasons.filter(s=>(!state.seasonId||s.season_id===state.seasonId)&&(!state.teamSeasonId||s.team_season_id===state.teamSeasonId));
+  if(scopes.length&&scopes.every(s=>s.game_access===true)){
+   const ids=new Set(scopes.map(s=>s.team_season_id));
+   try{mountPersonalIntelligence(intelligenceRoot,snapshot.games.filter(g=>ids.has(g.team_season_id)&&inPeriod(g,state.from,state.to)),locale);}catch{intelligenceRoot.textContent=copy.noData;}
+  }
+
   root.querySelector("[data-progress-advanced]")?.addEventListener("toggle",e=>{state.advancedOpen=e.currentTarget.open;});
   const form=root.querySelector("[data-progress-form]");
   bindPeriodPresetsV95(form);

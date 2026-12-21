@@ -18,6 +18,8 @@ import { LongitudinalAnalyticsService } from "../services/player360/Longitudinal
 import { Player360AiGatewayService } from "../services/player360/Player360AiGatewayService.js";
 import { LongitudinalAnalyticsOrchestrator } from "../services/player360/LongitudinalAnalyticsOrchestrator.js";
 import { LongitudinalAnalyticsPanel } from "./player360/LongitudinalAnalyticsPanel.js";
+import { copyFor } from "./player360/PlayerIntelligenceRenderer.js";
+import { I18n } from "../services/I18nService.js";
 import { Player360BenchmarkPanelV58 } from "./player360/Player360BenchmarkPanelV58.js";
 import { WellnessService } from "../services/player360/WellnessService.js";
 import { WellnessSupportPanel } from "./player360/WellnessSupportPanel.js";
@@ -123,11 +125,13 @@ export class Player360View {
     });
     this.benchmarkPanel = new Player360BenchmarkPanelV58({
       client: this.supabase,
-      can: permission => this._can(permission),
+      auth: this.auth,
       getContext: () => ({
         playerId: this.playerId,
         teamId: this.teamId,
-        teamSeasonId: this.teamSeasonId
+        teamSeasonId: this.teamSeasonId,
+        players: DataStore.getSeasonParticipantPlayers?.(this.teamId) || [],
+        team: DataStore.getTeamById?.(this.teamId) || {}
       })
     });
 
@@ -671,6 +675,9 @@ export class Player360View {
     if (this.analyticsPanel.isAvailable()) {
       tabs.push({ id: "analytics", label: "📈 Evolución + IA" });
     }
+    if (this._can(Permission.VIEW_BENCHMARKS)) {
+      tabs.push({ id: "benchmark", label: copyFor(I18n.getLocale?.()).title });
+    }
     if (this.wellnessPanel.isAvailable()) {
       tabs.push({ id: "wellness", label: "🥤 Nutrición + recuperación" });
     }
@@ -1173,6 +1180,10 @@ export class Player360View {
   }
 
   _renderBody() {
+    if (this.activeTab === "benchmark" && this._can(Permission.VIEW_BENCHMARKS)) {
+      return '<div data-player360-intelligence></div>';
+    }
+
     if (this.activeTab === "objective") return this._renderObjectivePanel();
     if (this.activeTab === "development") return this.developmentPanel.render();
     if (this.activeTab === "analytics") return this.analyticsPanel.render();
@@ -1185,7 +1196,7 @@ export class Player360View {
     container.querySelectorAll("[data-p360c-tab]").forEach(button => {
       button.addEventListener("click", () => {
         const requested = button.dataset.p360cTab;
-        this.activeTab = ["evaluation", "objective", "development", "analytics", "wellness", "submissions"].includes(requested)
+        this.activeTab = ["evaluation", "objective", "development", "analytics", "benchmark", "wellness", "submissions"].includes(requested)
           ? requested
           : "evaluation";
         this._renderLoaded(container);
@@ -1398,6 +1409,9 @@ export class Player360View {
     `;
 
     this._bindTabs(container);
+    if (this.activeTab === "benchmark") {
+      void this.benchmarkPanel.mount(container.querySelector("[data-player360-intelligence]"));
+    }
     container.querySelector("#p360c-open-returned-submissions")?.addEventListener("click", () => {
       this.activeTab = "submissions";
       this._renderLoaded(container);
@@ -1465,7 +1479,6 @@ export class Player360View {
 
     await this._load();
     this._renderLoaded(container);
-    await this.benchmarkPanel.mount(container.querySelector(".p360c-view") || container);
   }
 }
 
