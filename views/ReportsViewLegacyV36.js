@@ -604,7 +604,7 @@ export class ReportsView {
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
           <div>
             <h2 style="margin: 0; font-size: 20px; font-weight: 900; color: #0f172a;">#${player.jersey || '-'} ${player.first_name || ''} ${player.last_name || ''}</h2>
-            <span style="font-size: 12px; color: #64748b;">Posición: ${player.primary_position || 'Alero'} · ${gp} Partidos Disputados (${tMin} min)</span>
+            <span style="font-size: 12px; color: #64748b;">Posición: ${player.primary_position || 'Sin registrar'} · ${gp} Partidos Disputados (${tMin} min)</span>
           </div>
           <div style="display: flex; gap: 10px;">
             <div style="background:#eff6ff; border: 1px solid #bfdbfe; padding:8px 14px; border-radius:8px; text-align:center;" title="Valoración ${getPlayerValuation().label} por partido jugado">

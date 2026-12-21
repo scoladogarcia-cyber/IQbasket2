@@ -1,0 +1,20 @@
+# V97 — informes de desarrollo individuales
+
+## Funcionalidad y ámbito
+En Informes → Jugador, seleccionar temporada activa y partido o todos los partidos. La ficha y las exportaciones corta/completa incluyen el acta individual, comparador y propuestas. En Informes → Partido(s), el PDF de seguimiento permite elegir explícitamente la temporada completa o la selección de partidos y acotar fechas. El acta y el análisis usan exactamente esa selección. El comparador usa únicamente partidos cerrados y descarta resultados sin acta individual. Los gráficos complementarios legacy se mantienen y no son la fuente del comparador.
+
+## Arquitectura
+* `domain/stats/PlayerReportIntelligence.js`: proyección pura con `BenchmarkEngine` como fuente de fórmulas, muestra mínima de cinco compañeros distintos **sin contar al jugador**, media aritmética de las tasas individuales, mediana, diferencia y observaciones de cuartil respecto a compañeros. Usa mínimos diferenciados por partido/periodo, no extrapola conclusiones de un partido.
+* `services/reports/PlayerReportIntelligenceService.js`: consulta de solo lectura por jugadores autorizados, equipo-temporada y partidos. Respeta el RBAC de informes (incluido exportar), RLS y fallo cerrado. Nunca pasa filas o identidad de terceros al renderizador; no actualiza la caché ni la BD de compañeros. Un usuario sin acceso a las filas de sus compañeros no obtiene esos datos mediante este servicio. Para el acceso privado futuro hará falta una RPC de agregados con control de relación/entitlement, límites de cohorte y protección ante consultas diferenciales.
+* `views/reports/PlayerReportIntelligence.js`: HTML seguro, tabla responsive con comparación visual y CSS de impresión. Sin distribuciones individuales, nombres ni dorsales de terceros.
+* `views/ReportsViewV50.js` y `views/ReportsViewV53.js`: conectan las lecturas frescas del informe, revalidan selección/permisos y comparten el renderizador; selector explícito y filtrado temporal anterior a la consulta. El dossier legacy no toma el comparador de una selección anterior.
+* `views/reports/PlayerCompleteBoxScore.js`: mantiene las fórmulas de valoración canónicas y hace visible N/D para observaciones ausentes, sin tratar un tapón recibido desconocido como cero.
+* `tests/player-report-intelligence-v97.mjs`: prueba identidad, alcance, n, medias, N/D, posición, tendencia, dirección de pérdidas, referencias y permisos. Se ejecuta en el flujo selected-reports.
+
+## Interpretación y referencias
+Una diferencia favorable/desfavorable respecto al cuartil del equipo es una señal de revisión. No implica una evaluación psicológica, causalidad ni un diagnóstico del potencial. Se priorizan las métricas de la posición registrada, se explicitan posiciones secundarias y se recomiendan acciones técnicas/tácticas y seguimiento durante 3–5 actuaciones. La comparación no ajusta por ritmo, rival, edad individual ni rol táctico; no se atribuyen valores de pasaporte que no se hayan medido.
+
+Actualmente no hay cohortes nacionales/federativas verificadas en la base de datos de producción. El contrato de referencia externa exige media (la mediana no sustituye a la media), n≥20, fuente/fecha y coincidencia de país, edad, género, nivel, temporada, alcance, versión de cálculo y federación si corresponde. No hay ingestión federativa automatizada ni fuente externa inventada. Es necesario obtener agregados autorizados y metadatos de cohortes antes de conectarlos.
+
+## Seguridad, despliegue y límites
+No hay DDL, migraciones, cambios de datos, escrituras a Supabase ni ampliaciones de permisos. El nuevo comparador se incluye en el informe autorizado, también si se comparte con jugador/familia. Para perfiles sin permiso sobre compañeros se indica N/D; no se reutiliza el snapshot familiar que devuelve identidades. Los mínimos de muestra también se aplican por indicador. El informe de un jugador no contiene los nombres de sus compañeros; un PDF explícitamente de plantilla conserva fichas separadas como antes.

@@ -10,6 +10,10 @@ on:
       - 'views/ReportsViewV53.js'
       - 'services/LazyViewRegistry.js'
       - 'tests/selected-reports-v53.mjs'
+      - 'domain/stats/PlayerReportIntelligence.js'
+      - 'services/reports/PlayerReportIntelligenceService.js'
+      - 'views/reports/PlayerReportIntelligence.js'
+      - 'tests/player-report-intelligence-v97.mjs'
       - '.github/workflows/selected-reports-v53.yml'
   push:
     branches: [main]
@@ -30,5 +34,6 @@ jobs:
           node tests/complete-season-report-v50.mjs
           node tests/player-complete-report-v51.mjs
           node tests/player-report-layout-v52.mjs
+          node tests/player-report-intelligence-v97.mjs
       - name: Build app
         run: npm run build

@@ -21,6 +21,9 @@ import { renderGameStatisticsGlossary } from "./reports/GameStatisticsGlossary.j
 import { isFederationCsv, adaptFederationCsv } from "../services/reports/FederationCsvAdapterV70.js";
 import { createFederationWorksheetV72 } from "../services/reports/FederationWorksheetV72.js";
 import { REPORT_PROFILE_V74, resolveReportProfileV74 } from "../services/reports/ReportProfileV74.js";
+import { loadAuthorizedPlayerSeasonStats } from "../services/reports/PlayerSeasonReadService.js";
+import { renderPlayerReportIntelligence } from "./reports/PlayerReportIntelligence.js";
+import { isFinishedGame } from "../domain/commercial/PackageDashboardMetrics.js";
 import { renderPlayerDevelopmentBriefV77 } from "../services/reports/PlayerDevelopmentBriefV77.js";
 import { renderPlayerCompleteBoxScore } from "./reports/PlayerCompleteBoxScore.js";
 import {filterReportGamesByDateV78} from "../services/reports/ReportDateRangeV78.js";
@@ -188,10 +191,14 @@ export class ReportsViewV53 extends ReportsViewV50 {
    * Per-player report: never reuse the full-team report.html for a player
    * export. All data is reduced to an authorized player BEFORE HTML creation.
    */
-  async _exportPlayerBriefV77({status,playerId,fromDate="",toDate=""}={}) {
+  async _exportPlayerBriefV77({status,playerId,fromDate="",toDate="",scope="selection"}={}) {
     if(this._exchangeBusy)return;
-    const selected=this._selectionGames(),context=this._reportContext();
-    if(!selected.length){status.textContent="Selecciona partidos.";return;}
+    const context=this._reportContext();
+    let selected;
+    try {
+      selected=filterReportGamesByDateV78(scope==="season"?this._visibleGames().filter(isFinishedGame):this._selectionGames(),{fromDate,toDate});
+    } catch(error) {status.textContent=error.message;return;}
+    if(!selected.length){status.textContent="No hay partidos autorizados para este periodo.";return;}
     const player=this._authorizedPlayers().find(p=>id(p.id)===id(playerId));
     if(!player){status.textContent="Jugador fuera de la temporada autorizada.";return;}
     const playerScope={...context,playerId:player.id,playerTeamId:player.team_id||player.teamId||context.teamId};
@@ -203,6 +210,12 @@ export class ReportsViewV53 extends ReportsViewV50 {
     this._exchangeBusy=true;printWindow.document.body.textContent="Consultando actas individuales…";
     try{
       const reports=await this._readSelected(selected,true);
+      // Raw source for missing-value fidelity; never use normalized acta values as benchmarks.
+      const games=reports.map(report=>report.game);
+      const stats=await loadAuthorizedPlayerSeasonStats({
+        supabase,policy:this.reportAccessPolicy,context,players:[player],games
+      });
+      const intelligence=await this._loadReportIntelligence(context,{players:[player],games},stats,true);
       if(id(this._reportContext().teamId)!==id(context.teamId) ||
         id(this._reportContext().teamSeasonId)!==id(context.teamSeasonId) ||
         !this.reportAccessPolicy.canExport(ReportType.PLAYER_STATS,playerScope))
@@ -215,10 +228,10 @@ export class ReportsViewV53 extends ReportsViewV50 {
       }
       const teamName=DataStore.getTeamById?.(context.teamId)?.name||"Equipo";
       const seasonName=DataStore.getActiveSeasonDisplayName?.(context.teamId)||"Temporada";
-      let html=renderPlayerDevelopmentBriefV77({reports,player,fromDate,toDate,teamName,seasonName});
-      // A one-match brief must also contain the actual makes/attempts and
-      // complete individual boxscore, not just percentages or season KPIs.
-      if(reports.length===1) html+=renderPlayerCompleteBoxScore({player,games:[reports[0].game],stats:reports[0].stats});
+      const individualReports=reports.map(report=>({...report,stats:stats.filter(row=>id(row.game_id??row.gameId)===id(report.game.id))}));
+      let html=renderPlayerDevelopmentBriefV77({reports:individualReports,player,fromDate,toDate,teamName,seasonName});
+      html+=renderPlayerCompleteBoxScore({player,games,stats});
+      html+=renderPlayerReportIntelligence(intelligence.get(id(player.id)));
       const authorization=this.reportAccessPolicy.authorizeExport(ReportType.PLAYER_STATS,playerScope);
       if(!authorization.allowed||!ReportExporter.printReport("IQBasket_Seguimiento_Jugador",html,{authorization,printWindow}))
         throw new Error("No se pudo preparar el PDF individual.");
@@ -508,7 +521,13 @@ export class ReportsViewV53 extends ReportsViewV50 {
       const input=document.createElement("input");input.type="date";input.setAttribute("aria-label",label);input.style.cssText="min-height:44px;border:1px solid #94a3b8;border-radius:8px;padding:6px";
       wrapper.append(input);playerBrief.append(wrapper);return input;
     };
-    playerBrief.append(playerSelect);
+    const playerScope=document.createElement("select");
+    playerScope.setAttribute("aria-label","Alcance del informe individual");
+    playerScope.style.cssText=playerSelect.style.cssText;
+    for(const [value,label] of [["selection","Partido(s) seleccionados"],["season","Temporada activa completa"]]){
+      const option=document.createElement("option");option.value=value;option.textContent=label;playerScope.append(option);
+    }
+    playerBrief.append(playerSelect,playerScope);
     const fromDate=range("from","Desde"),toDate=range("to","Hasta");
     const playerPdf=button("PDF de seguimiento individual","#1d4ed8");playerBrief.append(playerPdf);
     panel.append(playerBrief);
@@ -518,7 +537,7 @@ export class ReportsViewV53 extends ReportsViewV50 {
       playerBrief.append(matchPlayers);
     }
     playerPdf.addEventListener("click",()=>{void this._exportPlayerBriefV77({
-      status,playerId:playerSelect.value,fromDate:fromDate.value,toDate:toDate.value
+      status,playerId:playerSelect.value,fromDate:fromDate.value,toDate:toDate.value,scope:playerScope.value
     });});
     const holder=document.createElement("div");holder.style.cssText="max-width:100%;overflow-x:auto";panel.append(holder);
     for(const [btn,kind] of [[pdf,"pdf"],[summaryPdf,"summary-pdf"],[xlsx,"xlsx"],[eventsXlsx,"events-xlsx"],[csv,"csv"],[auditJson,"manifest-json"]])btn.addEventListener("click",()=>{void this._exportSelection(kind,status);});

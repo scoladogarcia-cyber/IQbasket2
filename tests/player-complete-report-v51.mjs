@@ -11,8 +11,8 @@ const games = [
   { id: "g2", team_id: "team1", team_season_id: "ts26", opponent: "Rival B", date: "2026-10-01" }
 ];
 const rows = [
-  { player_id: "p1", game_id: "g1", minutes: 13, points: 8, fg2_made: 4, fg2_attempted: 4, fg3_made: 0, fg3_attempted: 0, ft_made: 0, ft_attempted: 0, off_reb: 1, def_reb: 4, assists: 0, steals: 1, turnovers: 1, fouls_committed: 1, fouls_drawn: 1 },
-  { player_id: "p1", game_id: "g2", minutes: 20, points: 3, fg2_made: 0, fg2_attempted: 6, fg3_made: 1, fg3_attempted: 2, ft_made: 0, ft_attempted: 0, off_reb: 2, def_reb: 3, assists: 2, steals: 0, turnovers: 1, fouls_committed: 0, fouls_drawn: 2 },
+  { player_id: "p1", game_id: "g1", minutes: 13, points: 8, fg2_made: 4, fg2_attempted: 4, fg3_made: 0, fg3_attempted: 0, ft_made: 0, ft_attempted: 0, off_reb: 1, def_reb: 4, assists: 0, steals: 1, turnovers: 1, fouls_committed: 1, fouls_drawn: 1, blocks_made: 0, blocks_received: 0 },
+  { player_id: "p1", game_id: "g2", minutes: 20, points: 3, fg2_made: 0, fg2_attempted: 6, fg3_made: 1, fg3_attempted: 2, ft_made: 0, ft_attempted: 0, off_reb: 2, def_reb: 3, assists: 2, steals: 0, turnovers: 1, fouls_committed: 0, fouls_drawn: 2, blocks_made: 0, blocks_received: 0 },
   { player_id: "p1", game_id: "previous", minutes: 40, points: 99, fg2_made: 1, fg2_attempted: 1 },
   { player_id: "other", game_id: "g1", minutes: 40, points: 99, fg2_made: 1, fg2_attempted: 1 }
 ];

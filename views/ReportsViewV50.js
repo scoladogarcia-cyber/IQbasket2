@@ -12,6 +12,8 @@ import { loadAuthorizedFinalGameReport } from "../services/games/GameFinalReport
 import { loadCompleteSeasonReports, buildCompleteSeasonReport } from "../services/reports/CompleteSeasonReportService.js";
 import { loadAuthorizedPlayerSeasonStats, replaceScopedPlayerStatsInMemory } from "../services/reports/PlayerSeasonReadService.js";
 import { renderPlayerCompleteBoxScore } from "./reports/PlayerCompleteBoxScore.js";
+import { loadPlayerReportIntelligence } from "../services/reports/PlayerReportIntelligenceService.js";
+import { renderPlayerReportIntelligence } from "./reports/PlayerReportIntelligence.js";
 import { selectPlayerReportGames, playerReportSelectionKey } from "../services/reports/PlayerReportMatchScope.js";
 
 const gameScope = (game, context) => ({
@@ -36,6 +38,9 @@ export class ReportsViewV50 extends ReportsView {
     this._playerReadToken = 0;
     this._playerReportReady = false;
     this._playerReportFormat = "complete";
+    this._playerReportIntelligence = new Map();
+    this._playerReportRawStats = [];
+    this._playerReportRawScope = null;
   }
 
   /** La vista puede filtrar sede, siempre dentro de la temporada activa. */
@@ -59,10 +64,14 @@ export class ReportsViewV50 extends ReportsView {
    * Se reutiliza exactamente el mismo HTML para pantalla y PDF, sin recálculos.
    */
   _renderSinglePlayerCard(player, games) {
+    // The legacy season dossier also invokes this renderer: do not reuse the
+    // individual view's data or comparator in a different report/scope.
+    const current=this.reportMode==="player" && this._playerReportRawScope &&
+      playerReportSelectionKey({players:[player],games})===playerReportSelectionKey({players:[player],games:this._playerReportRawScope.games}) && this._playerReportRawScope.players.some(p=>normalizeId(p.id)===normalizeId(player.id));
     const detail = renderPlayerCompleteBoxScore({
       player,
       games,
-      stats: DataStore.getPlayerGameStats?.(player.id) || []
+      stats: current ? this._playerReportRawStats : DataStore.getPlayerGameStats?.(player.id) || []
     });
     const name = [player.first_name ?? player.firstName, player.last_name ?? player.lastName]
       .filter(Boolean).join(" ") || player.name || "Jugador";
@@ -76,6 +85,7 @@ export class ReportsViewV50 extends ReportsView {
         <p style="font-size:11px;margin:4px 0 0;color:#334155">${escapeHtml(scopeLabel)} · Tiros, estadísticas, gráficas y mapa de tiro de la selección.</p>
       </header>
       ${detail}
+      ${current ? renderPlayerReportIntelligence(this._playerReportIntelligence.get(normalizeId(player.id))) : ""}
       <div class="iq-player-visuals" style="margin-top:14px;break-before:page;page-break-before:always">
         <h3 style="font-size:13px;color:#334155;margin-bottom:8px">Gráficas complementarias · ${escapeHtml(label)}</h3>
         ${original}
@@ -121,6 +131,15 @@ export class ReportsViewV50 extends ReportsView {
     return stats;
   }
 
+  /** Benchmark only the same game scope; no peer identity is retained in the report. */
+  async _loadReportIntelligence(context, selection, stats, requireExport = false) {
+    return loadPlayerReportIntelligence({
+      supabase: reportSupabase, policy: this.reportAccessPolicy, context,
+      players: selection.players, games: selection.games, stats,
+      authorizedPlayers: this._authorizedPlayers(), requireExport
+    });
+  }
+
   /** No dibujar un informe aparentemente vacío cuando falla la consulta. */
   async _refreshPlayerMode(container) {
     const content = container.querySelector("#report-view-content-area");
@@ -129,10 +148,13 @@ export class ReportsViewV50 extends ReportsView {
     const context = this._reportContext();
     const selected = normalizeId(this.selectedPlayerId);
     this._playerReportReady = false;
+    this._playerReportIntelligence = new Map();
+    this._playerReportRawScope = null;
     content.textContent = "Recuperando actas y tiros individuales actualizados…";
     try {
       const selection = this._playerSelection(context);
       const stats = await this._loadPlayerSelection(context, selection);
+      const intelligence = await this._loadReportIntelligence(context, selection, stats);
       if (token !== this._playerReadToken || normalizeId(this.selectedPlayerId) !== selected
         || !this._isCurrentPlayerSelection(selection, context)) return;
       const stillAllowed = selection.players.every(player => this.reportAccessPolicy.canView(ReportType.PLAYER_STATS, {
@@ -140,6 +162,9 @@ export class ReportsViewV50 extends ReportsView {
       }));
       if (!stillAllowed) throw new Error("Tus permisos han cambiado durante la consulta.");
       replaceScopedPlayerStatsInMemory(DataStore, { ...selection, stats });
+      this._playerReportIntelligence = intelligence;
+      this._playerReportRawStats = stats;
+      this._playerReportRawScope = selection;
       content.innerHTML = super._renderPlayerReport(selection.players, selection.games);
       this._playerReportReady = true;
       const button = container.querySelector("#btn-export-complete-players");
@@ -178,14 +203,18 @@ export class ReportsViewV50 extends ReportsView {
     try {
       const selected = normalizeId(this.selectedPlayerId);
       const stats = await this._loadPlayerSelection(context, selection);
+      const intelligence = await this._loadReportIntelligence(context, selection, stats, true);
       if (!this._isCurrentPlayerSelection(selection, context)
         || normalizeId(this.selectedPlayerId) !== selected
         || !this._canExportPlayers(this._reportContext(), selection.players)) {
         throw new Error("El jugador, la temporada o los permisos han cambiado durante la exportación.");
       }
       replaceScopedPlayerStatsInMemory(DataStore, { ...selection, stats });
+      this._playerReportIntelligence = intelligence;
+      this._playerReportRawStats = stats;
+      this._playerReportRawScope = selection;
       const report = selection.players.map((player, i) => `<section style="${i ? "break-before:page;page-break-before:always;" : ""}break-inside:auto">
-        ${this._playerReportFormat === "short" ? `<h2>${escapeHtml(`#${player.jersey ?? player.number ?? "–"} ${[player.first_name ?? player.firstName, player.last_name ?? player.lastName].filter(Boolean).join(" ") || player.name || "Jugador"}`)}</h2>${renderPlayerCompleteBoxScore({player,games:selection.games,stats:DataStore.getPlayerGameStats?.(player.id)||[]})}` : this._renderSinglePlayerCard(player, selection.games)}
+        ${this._playerReportFormat === "short" ? `<h2>${escapeHtml(`#${player.jersey ?? player.number ?? "–"} ${[player.first_name ?? player.firstName, player.last_name ?? player.lastName].filter(Boolean).join(" ") || player.name || "Jugador"}`)}</h2>${renderPlayerCompleteBoxScore({player,games:selection.games,stats})}${renderPlayerReportIntelligence(intelligence.get(normalizeId(player.id)))}` : this._renderSinglePlayerCard(player, selection.games)}
       </section>`).join("");
       const team = DataStore.getTeamById?.(context.teamId);
       const season = DataStore.getActiveSeasonDisplayName?.(context.teamId) || "Temporada";
