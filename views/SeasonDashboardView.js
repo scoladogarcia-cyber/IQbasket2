@@ -5,7 +5,6 @@
  */
 
 import { getPlayerValuation, renderPlayerValuationToggle, setPlayerValuation } from "./PlayerValuationPreference.js";
-import { mountDashboardPlayerReview } from "./commercial/DashboardPlayerReview.js";
 import { StatsEngine } from "../engine/StatsEngine.js";
 import { BoxScoreCalculator } from "../domain/stats/BoxScoreCalculator.js";
 import { selectScopedPlayerStatsV81 } from "../domain/stats/StatScopeV81.js";
@@ -1192,9 +1191,18 @@ export class SeasonDashboardView {
         await this.render(container, this.currentTeamId);
         container.querySelector("#player-valuation-toggle")?.focus({ preventScroll: true });
       });
-      mountDashboardPlayerReview(container.querySelector("[data-dashboard-player-review]"),{
-        auth:this.auth,client:this.supabase,teamId:this.currentTeamId,teamSeasonId:activeTeamSeasonId,players,team:activeTeamObj
-      });
+      // Keep the dashboard comparator out of the initial app bundle. The
+      // scope and DOM root are captured before loading, and rechecked after.
+      const reviewRoot=container.querySelector("[data-dashboard-player-review]");
+      const reviewTeamId=this.currentTeamId;
+      if(reviewRoot){
+        reviewRoot.textContent="Cargando análisis individual…";
+        void import("./commercial/DashboardPlayerReview.js").then(({mountDashboardPlayerReview})=>{
+          if(!reviewRoot.isConnected||this.currentTeamId!==reviewTeamId)return;
+          mountDashboardPlayerReview(reviewRoot,{auth:this.auth,client:this.supabase,teamId:reviewTeamId,
+            teamSeasonId:activeTeamSeasonId,players,team:activeTeamObj});
+        }).catch(()=>{if(reviewRoot.isConnected)reviewRoot.textContent="No se pudo cargar el análisis individual. Reabre el dashboard para reintentar.";});
+      }
       this._attachSortEventListeners(container);
       this._attachSyncButtonListener(container, this.currentTeamId);
 
