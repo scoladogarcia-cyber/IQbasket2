@@ -37,7 +37,7 @@ const denied={can:()=>false};
 await assert.rejects(commitBoxScoreImport({preview:valid,client:{from:()=>{throw Error("must not query")}},auth:denied,game,eligiblePlayers:[player]}),/permisos/);
 const source=readFileSync(new URL("../views/ReportsViewV53.js",import.meta.url),"utf8");
 assert.match(source,/class ReportsViewV53 extends ReportsViewV50/);
-assert.match(source,/select\("game_id,player_id,action_type,made,points,coord_x,coord_y"\)/);
+assert.match(source,/select\("id,game_id,player_id,action_type,made,points,coord_x,coord_y"\)/);
 assert.match(source,/\.in\("game_id",ids\.slice/);
 assert.match(source,/playerIds\.has\(id\(event\.player_id\)\)/);
 assert.match(source,/_getGameShotEvents\(gameId=null,playerId=null\)/);

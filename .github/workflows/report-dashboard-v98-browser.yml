@@ -1,0 +1,42 @@
+name: V98 Report and Dashboard Browser
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'views/ReportsView*.js'
+      - 'views/reports/**'
+      - 'views/commercial/**'
+      - 'views/SeasonDashboardView.js'
+      - 'services/ReportExporter.js'
+      - 'services/reports/**'
+      - 'tests/report-dashboard-v98*'
+      - '.github/workflows/report-dashboard-v98-browser.yml'
+  pull_request:
+    paths:
+      - 'views/ReportsView*.js'
+      - 'views/reports/**'
+      - 'views/commercial/**'
+      - 'tests/report-dashboard-v98*'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright-core@1.55.0
+      - run: npx playwright-core install --with-deps ${{ matrix.browser }}
+      - run: node tests/report-dashboard-v98.mjs
+      - run: node tests/report-dashboard-v98-browser.mjs
+        env:
+          IQ_BROWSER_ENGINE: ${{ matrix.browser }}

@@ -9,7 +9,7 @@ const id = value=>String(value??"");
  * A family/player without access to colleagues never receives their raw data.
  * Lack of permission/data leaves the comparator unavailable, not fabricated.
  */
-export async function loadPlayerReportIntelligence({supabase,policy,context,players,games,authorizedPlayers=[],stats,requireExport=false}) {
+export async function loadPlayerReportIntelligence({supabase,policy,context,players,games,authorizedPlayers=[],stats,requireExport=false,peerAggregatesByPlayer=new Map()}) {
   const permit=player=>policy[requireExport?"canExport":"canView"](ReportType.PLAYER_STATS,{
     ...context,playerId:player.id,playerTeamId:player.team_id||player.teamId||context.teamId
   });
@@ -28,6 +28,6 @@ export async function loadPlayerReportIntelligence({supabase,policy,context,play
   const allowed=new Set(peers.filter(permit).map(p=>id(p.id)));
   const rows=[...stats,...peerRows].filter(r=>targets.has(id(r.player_id??r.playerId))||allowed.has(id(r.player_id??r.playerId)));
   return new Map(players.map(player=>[id(player.id),buildPlayerReportIntelligence({
-    player,games,stats:rows,peerIds:[...allowed]
+    player,games,stats:rows,peerIds:[...allowed],peerAggregates:peerAggregatesByPlayer.get(id(player.id))||[]
   })]));
 }

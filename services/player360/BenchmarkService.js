@@ -89,7 +89,7 @@ export class BenchmarkService {
     const player=authorized.find(p=>same(p.id,playerId));
     if(!player)throw Error("BENCHMARK_DENIED");
     const ids=new Set(authorized.map(p=>id(p.id)));
-    const games=(await pages(()=>this.client.from("games").select("id,team_id,team_season_id,date,game_date,status,play_state")
+    const games=(await pages(()=>this.client.from("games").select("id,team_id,team_season_id,date,game_date,status,play_state,opponent")
       .eq("team_id",teamId).eq("team_season_id",teamSeasonId).order("id")))
       .filter(g=>same(g.team_id,teamId)&&same(g.team_season_id,teamSeasonId)&&isFinishedGame(g)&&/^\d{4}-\d{2}-\d{2}$/.test(dateOf(g)));
     const rows=[];

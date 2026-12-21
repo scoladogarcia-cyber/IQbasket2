@@ -5,6 +5,7 @@
  */
 
 import { getPlayerValuation, renderPlayerValuationToggle, setPlayerValuation } from "./PlayerValuationPreference.js";
+import { mountDashboardPlayerReview } from "./commercial/DashboardPlayerReview.js";
 import { StatsEngine } from "../engine/StatsEngine.js";
 import { BoxScoreCalculator } from "../domain/stats/BoxScoreCalculator.js";
 import { selectScopedPlayerStatsV81 } from "../domain/stats/StatScopeV81.js";
@@ -1134,6 +1135,7 @@ export class SeasonDashboardView {
           </div>
 
           ${essentialMode?"</details>":""}
+          <div data-dashboard-player-review></div>
           <!-- HERO CARD PURPLE LÍDERES FIBA (Texto en blanco) -->
           <div class="purple-leaders-banner">
             <div class="purple-card-title">
@@ -1189,6 +1191,9 @@ export class SeasonDashboardView {
         setPlayerValuation(event.currentTarget.value);
         await this.render(container, this.currentTeamId);
         container.querySelector("#player-valuation-toggle")?.focus({ preventScroll: true });
+      });
+      mountDashboardPlayerReview(container.querySelector("[data-dashboard-player-review]"),{
+        auth:this.auth,client:this.supabase,teamId:this.currentTeamId,teamSeasonId:activeTeamSeasonId,players,team:activeTeamObj
       });
       this._attachSortEventListeners(container);
       this._attachSyncButtonListener(container, this.currentTeamId);

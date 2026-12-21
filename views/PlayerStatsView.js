@@ -23,6 +23,7 @@ import { StatsAggregator } from "../domain/stats/StatsAggregator.js";
 import { Player360BenchmarkPanelV58 } from "./player360/Player360BenchmarkPanelV58.js";
 import { canViewTeamBenchmark } from "../services/player360/BenchmarkService.js";
 import { IndividualProgressService } from "../services/commercial/IndividualProgressService.js";
+import { mountPrivatePeerReview } from "./commercial/PrivatePeerReview.js";
 import { mountPersonalIntelligence, copyFor, escape as intelEscape } from "./player360/PlayerIntelligenceRenderer.js";
 import { preparePlayerPhoto } from "../services/player/PlayerPhotoService.js";
 
@@ -789,7 +790,10 @@ export class PlayerStatsView {
               if (!root.isConnected) return;
               const active = history.seasons.find(s => s.team_season_id === teamSeasonId && s.game_access === true);
               if (!active) { root.textContent = copy.denied; return; }
-              mountPersonalIntelligence(root, history.games.filter(g => g.team_season_id === teamSeasonId), locale);
+              root.replaceChildren();
+              const comparison=document.createElement("div"),own=document.createElement("div");root.append(comparison,own);
+              mountPrivatePeerReview(comparison,{client:this.supabase,history,player:this.selectedPlayer,mode:role==="JUGADOR"?"PLAYERS":"FAMILIES",teamSeasonId,locale});
+              mountPersonalIntelligence(own, history.games.filter(g => g.team_season_id === teamSeasonId), locale);
             }).catch(() => { if (root.isConnected) root.textContent = copy.unavailable; });
           } else if (root && canViewTeamBenchmark(this.auth, context)) {
             void new Player360BenchmarkPanelV58({

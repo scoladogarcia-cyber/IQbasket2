@@ -3,6 +3,7 @@
  * @description Comprueba permiso por jugador y equipo/temporada ANTES de consultar;
  * Supabase aplica además RLS. Solo SELECT, no modifica la base de datos.
  */
+import { boundedReportQuery } from "./ReportReadDeadline.js";
 import { ReportType } from "../../security/ReportAccessPolicy.js";
 
 const id = value => String(value ?? "");
@@ -43,11 +44,12 @@ export async function loadAuthorizedPlayerSeasonStats({ supabase, policy, contex
   for (const batchGames of chunks(uniqueGames, 40)) {
     for (const batchPlayers of chunks(playerIds, 20)) {
       for (let offset = 0; ; offset += 1000) {
-        const { data, error } = await supabase.from("player_game_stats")
+        const query = supabase.from("player_game_stats")
           .select("*")
           .in("game_id", batchGames)
-          .in("player_id", batchPlayers)
-          .range(offset, offset + 999);
+          .in("player_id", batchPlayers);
+        const ordered = typeof query.order==="function" ? query.order("id") : query;
+        const {data,error}=await boundedReportQuery(ordered.range(offset, offset + 999));
         if (error || !Array.isArray(data)) throw new Error("No se pudieron recuperar las estadísticas individuales actualizadas.");
         for (const row of data) {
           if (!permittedGames.has(id(row.game_id ?? row.gameId)) || !permittedPlayers.has(id(row.player_id ?? row.playerId))) {

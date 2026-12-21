@@ -81,7 +81,8 @@ const view = readFileSync(new URL("../views/ReportsViewV50.js",import.meta.url),
 assert.match(view,/btn-export-complete-players/);
 assert.match(view,/loadAuthorizedPlayerSeasonStats/);
 assert.match(view,/ReportType\.PLAYER_STATS/);
-assert.match(view,/window\.open\("", "_blank"/);
+assert.match(view,/showPreparedReport\(/);
+assert.doesNotMatch(view,/window\.open\(/);
 assert.match(view,/replaceScopedPlayerStatsInMemory/);
 assert.match(view,/renderPlayerCompleteBoxScore/);
 assert.doesNotMatch(view,/\.insert\(|\.update\(|\.delete\(|\.upsert\(/);

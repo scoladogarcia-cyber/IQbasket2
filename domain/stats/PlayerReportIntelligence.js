@@ -53,7 +53,7 @@ export function verifiedReportReference(reference, cohort, metricCode) {
 }
 
 /** Only closed games and raw records; a single match is explicitly descriptive. */
-export function buildPlayerReportIntelligence({player, games=[], stats=[], peerIds=[], references=[], cohort=null}={}) {
+export function buildPlayerReportIntelligence({player, games=[], stats=[], peerIds=[], peerAggregates=[], references=[], cohort=null}={}) {
   const playerId=id(player?.id);
   if(!playerId) throw Error("Jugador obligatorio.");
   const finalized=games.filter(isFinishedGame).filter(game=>game.capture_detail!=="RESULT_ONLY");
@@ -81,13 +81,20 @@ export function buildPlayerReportIntelligence({player, games=[], stats=[], peerI
     const valid=subject&&eligible(rule,subject);
     const peers=others.filter(a=>eligible(rule,a)).map(a=>a.values[metric.code]);
     const enough=valid&&peers.length>=MIN_REPORT_PEERS;
-    const avg=enough?mean(peers):null,mid=enough?median(peers):null;
-    const favorable=enough?((peers.filter(v=>metric.higher?v<own:v>own).length+peers.filter(v=>v===own).length/2)/peers.length):null;
+    // Private callers receive a fixed-scope aggregate from the server, never
+    // individual peer values. Require all aggregate fields to be valid.
+    const reference=peerAggregates.find(r=>r.code===metric.code&&Number.isInteger(r.n)&&r.n>=MIN_REPORT_PEERS&&
+      [r.mean,r.median,r.q25,r.q75].every(Number.isFinite)&&r.q25<=r.median&&r.median<=r.q75);
+    const privateReady=Boolean(valid&&reference&&!enough);
+    const ready=enough||privateReady;
+    const avg=enough?mean(peers):privateReady?reference.mean:null,mid=enough?median(peers):privateReady?reference.median:null;
+    const favorable=enough?((peers.filter(v=>metric.higher?v<own:v>own).length+peers.filter(v=>v===own).length/2)/peers.length):
+      privateReady?((metric.higher?own>=reference.q75:own<=reference.q25)?0.75:(metric.higher?own<=reference.q25:own>=reference.q75)?0.25:0.5):null;
     const external=valid?["NATIONAL","FEDERATION"].map(kind=>verifiedReportReference(references.find(ref=>ref.kind===kind&&ref.metricCode===metric.code),cohort,metric.code)): [null,null];
     return {code:metric.code,label:metric.label,higher:metric.higher,priority:priorities.has(metric.code),
-      value:round(own),eligible:Boolean(valid),mean:round(avg),median:round(mid),sampleSize:enough?peers.length:null,
-      difference:enough?round(own-avg):null,
-      interpretation:!enough?"insufficient":favorable>=.75&&own!==mid?"strength":favorable<=.25&&own!==mid?"opportunity":"similar",
+      value:round(own),eligible:Boolean(valid),mean:round(avg),median:round(mid),sampleSize:ready?(enough?peers.length:reference.n):null,
+      difference:ready?round(own-avg):null,
+      interpretation:!ready?"insufficient":favorable>=.75&&own!==mid?"strength":favorable<=.25&&own!==mid?"opportunity":"similar",
       national:external[0],federation:external[1]};
   });
   const sortPriority=(a,b)=>Number(b.priority)-Number(a.priority);

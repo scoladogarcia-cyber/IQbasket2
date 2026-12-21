@@ -1,4 +1,5 @@
 /** Accessible, responsive individual history view. Filtering is over authorized rows only. */
+import {mountPrivatePeerReview} from "./PrivatePeerReview.js";
 import {mountPersonalIntelligence} from "../player360/PlayerIntelligenceRenderer.js";
 import {inPeriod} from "../../domain/commercial/PackageDashboardMetrics.js";
 import {individualProgress,progressSeasons,progressSeries,PROGRESS_METRICS} from "../../domain/commercial/IndividualProgressV94.js";
@@ -12,7 +13,7 @@ const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replac
 const css=`<style>
 .iq-progress{display:grid;gap:14px;min-width:0}.iq-progress .iq-pd-filters label{flex-basis:180px}.iq-progress figure{margin:0;min-width:0}.iq-progress svg{display:block;width:100%;height:auto;max-height:380px}.iq-progress-table{overflow:auto;max-width:100%;border:1px solid #d5cde6;border-radius:9px}.iq-progress table{width:100%;border-collapse:collapse;font-size:13px;text-align:right}.iq-progress th,.iq-progress td{padding:9px;border-bottom:1px solid #e1dcec;white-space:nowrap}.iq-progress th:first-child,.iq-progress td:first-child{text-align:left}.iq-progress th{font-weight:650}.iq-progress .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px}.iq-progress .legend span{display:flex;align-items:center;gap:5px}.iq-progress .legend i{display:inline-block;width:13px;height:4px}.iq-progress .iq-pd-kpi span{min-height:2.5em}.iq-progress details summary{cursor:pointer;padding:9px;font-weight:600}.iq-progress .progress-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 </style>`;
-export function mountIndividualProgress(root,snapshot,{locale="es",state={},field="pir",profile="PLAYERS"}={}){
+export function mountIndividualProgress(root,snapshot,{locale="es",state={},field="pir",profile="PLAYERS",client=null,player=null}={}){
  if(!root)return;
  const copy=INDIVIDUAL_PROGRESS_LOCALES[locale]||INDIVIDUAL_PROGRESS_LOCALES.es,t=k=>esc(copy[k]||k);
  const seasons=progressSeasons(snapshot),valid=new Set(seasons.map(s=>s.id));
@@ -54,6 +55,7 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   const stats=["minutes","points","rebounds","assists","pir","efficiency","training"];
   root.innerHTML=css+`<section class="iq-progress"><div class="iq-pd-card"><h2>${t("title")}</h2><p class="iq-pd-note">${t("scope")}</p><form class="iq-pd-filters" data-progress-form><label>${t("season")}<select name="seasonId">${options(state.seasonId,[["",copy.all],...seasons.map(s=>[s.id,s.name])])}</select></label><label>${t("team")}<select name="teamSeasonId">${options(state.teamSeasonId,[["",copy.allTeams],...contexts().map(s=>[s.team_season_id,s.team_name+(state.seasonId?"":" · "+s.season_name)])])}</select></label><label>${t("compare")}<select name="compareId" ${!state.seasonId?"disabled":""}>${options(state.compareId,[["",copy.none],...seasons.filter(s=>s.id!==state.seasonId).map(s=>[s.id,s.name])])}</select></label><label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${renderPeriodPresetsV95(locale,state.from,state.to,Boolean(comparable))}<button type="submit">${t("apply")}</button></form>${error?`<p role="alert">${esc(error)}</p>`:""}<p class="iq-pd-note">${esc(a.selected.flatMap(s=>s.teams).filter((v,i,x)=>x.indexOf(v)===i).join(" · "))}</p></div>
   <h2>${t("totals")} · ${esc(name(state.seasonId))}</h2>${renderEssentialDashboard(essentialIndividual(a),{locale,label:k=>copy[k]||k,format:(v,s)=>v===null?copy.noData:new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(v)+s})}
+  <div data-private-peer-review></div>
   ${renderPeriodGuideV95(profile,a,{locale,individual:true})}<div data-v95-local-assistant></div>
   <div class="iq-pd-card"><h2>${t("title")}</h2><div class="progress-controls"><label>${t("metric")}<select data-progress-metric>${options(state.metric,metrics.map(k=>[k,copy[k]]))}</select></label><label>${t("cumulative")}<select data-progress-mode>${options(state.cumulative?"total":"per",[["total",copy.cumulative],["per",copy.perGame]])}</select></label></div>${second?`<p class="iq-pd-note">${t("compareNote")}</p>`:""}${plot(allSeries,labels)}
   <details><summary>${t("data")}</summary>${table([copy.date,copy[state.metric],copy.cumulative],raw.map((r,i)=>[r.date,r[state.metric],accumulated[i]?.value]))}</details></div>
@@ -61,6 +63,9 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   <details class="iq-pd-card" data-progress-advanced ${state.advancedOpen?"open":""}><summary>${esc(essentialCopy(locale).advanced)}</summary><h2>${t("totals")}</h2><div class="iq-pd-kpis">${stats.filter(k=>k!=="minutes").map(k=>card(k,a.totals[k])).join("")}</div><h2>${t("average")}</h2>${table([copy.metric,name(state.seasonId)],stats.map(k=>[copy[k],a.averages[k]]))}</details>
   ${second?`<div class="iq-pd-card"><h2>${t("comparison")}</h2><p class="iq-pd-note">${t("compareNote")}</p>${table([copy.metric,name(state.seasonId),name(state.compareId)],[[copy.games,first.games,second.games],[copy.sessions,first.sessions,second.sessions],...stats.map(k=>[copy[k]+" · "+copy.totals,first.totals[k],second.totals[k]]),...stats.map(k=>[copy[k]+" · "+copy.average,first.averages[k],second.averages[k]])])}</div>`:""}</section>`;
   bindLocalAssistantV95(root.querySelector("[data-v95-local-assistant]"),profile,a,{locale,individual:true,label:k=>copy[k]||k});
+  if(client&&player)mountPrivatePeerReview(root.querySelector("[data-private-peer-review]"),{
+   client,history:snapshot,player,mode:profile,seasonId:state.seasonId,teamSeasonId:state.teamSeasonId,locale
+  });
   const intelligenceRoot=root.querySelector("[data-private-intelligence]");
   // Honor the same per-context game-access field as the progression dashboard.
   const scopes=snapshot.seasons.filter(s=>(!state.seasonId||s.season_id===state.seasonId)&&(!state.teamSeasonId||s.team_season_id===state.teamSeasonId));

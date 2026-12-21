@@ -65,7 +65,7 @@ assert.equal(verifiedReportReference({...ref,federation:"FEB"},cohort,"PTS_PER40
 assert.equal(metric(project({references:[ref],cohort}),"PTS_PER40").federation.mean,21);
 assert.match(renderPlayerCompleteBoxScore({player,games:[games[0]],stats:[{...own[0],fg2_made:null,blocks_received:null}]}),/N\/D\/9/);
 const src=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
-assert.match(src("views/ReportsViewV50.js"),/await this\._loadReportIntelligence\(context, selection, stats, true\)/);
+assert.match(src("views/ReportsViewV50.js"),/reportReadDeadline\(\(\)=>this\._loadReportIntelligence\(context, selection, stats, true\)/);
 assert.match(src("views/ReportsViewV53.js"),/filterReportGamesByDateV78\(scope==="season"/);
 assert.match(src("views/ReportsViewV53.js"),/renderPlayerReportIntelligence\(intelligence.get\(id\(player.id\)\)\)/);
 console.log("PASS V97: scope, anonymous peer mean, minimum sample, role, direction, missing data, RLS policy, reference validation, renderer and report integration");

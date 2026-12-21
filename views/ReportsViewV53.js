@@ -9,7 +9,8 @@ import { DataStore } from "../services/DataStore.js";
 import { supabase } from "../config/database.config.js";
 import { Permission } from "../security/permissions.js";
 import { ReportType } from "../security/ReportAccessPolicy.js";
-import { ReportExporter } from "../services/ReportExporter.js";
+import { showPreparedReport } from "./reports/PreparedReportPreview.js";
+import { boundedReportQuery, reportReadDeadline } from "../services/reports/ReportReadDeadline.js";
 import { loadAuthorizedFinalGameReport } from "../services/games/GameFinalReportReadService.js";
 import { refreshGameBoxScore } from "../services/games/GameBoxScoreFreshReadService.js";
 import { buildCompleteSeasonReport } from "../services/reports/CompleteSeasonReportService.js";
@@ -48,6 +49,7 @@ export class ReportsViewV53 extends ReportsViewV50 {
     this._exchangeBusy=false;
     this._playerEvents=[];
     this._playerEventsScope=new Set();
+    this._playerEventsUnavailable=false;
     this._reportDateRangeV78={fromDate:"",toDate:""};
     this._reportProfileOptionsV75=null;
   }
@@ -59,13 +61,15 @@ export class ReportsViewV53 extends ReportsViewV50 {
     if (!supabase?.from) throw new Error("No se puede cargar el mapa de tiro individual.");
     const gameIds=new Set(selection.games.map(game=>id(game.id)));
     const playerIds=new Set(selection.players.map(player=>id(player.id)));
-    const events=[];
+    const events=[];let unavailable=false;
     const ids=[...gameIds];
-    for(let i=0;i<ids.length;i+=35) {
+    const pids=[...playerIds];
+    try{
+    for(let i=0;i<ids.length;i+=35) for(let j=0;j<pids.length;j+=25) {
       for(let offset=0;;offset+=1000) {
-        const {data,error}=await supabase.from("game_events")
-          .select("game_id,player_id,action_type,made,points,coord_x,coord_y")
-          .in("game_id",ids.slice(i,i+35)).range(offset,offset+999);
+        const {data,error}=await boundedReportQuery(supabase.from("game_events")
+          .select("id,game_id,player_id,action_type,made,points,coord_x,coord_y")
+          .in("game_id",ids.slice(i,i+35)).in("player_id",pids.slice(j,j+25)).order("id").range(offset,offset+999));
         if(error || !Array.isArray(data)) throw new Error("No se pudieron recuperar los tiros individuales actualizados.");
         for(const event of data) {
           if(!gameIds.has(id(event.game_id))) throw new Error("Evento fuera de la selección autorizada.");
@@ -74,9 +78,14 @@ export class ReportsViewV53 extends ReportsViewV50 {
         if(data.length<1000) break;
       }
     }
+    }catch(error){
+      // An unavailable optional shot map must not block a verified acta.
+      events.length=0;unavailable=true;console.warn("[Reports] Mapa de tiro no disponible",error);
+    }
     // Sustituir el estado solamente al completar la consulta y validación.
     if(token!==this._playerReadToken || !this._isCurrentPlayerSelection(selection,context))
       throw new Error("La selección individual ha cambiado durante la lectura.");
+    this._playerEventsUnavailable=unavailable;
     this._playerEvents=events;
     this._playerEventsScope=gameIds;
     return stats;
@@ -142,12 +151,9 @@ export class ReportsViewV53 extends ReportsViewV50 {
     catch(error){status.textContent="Selección de fechas: "+error.message;return;}
     const context=this._reportContext();
     if(!games.length){status.textContent="Selecciona partidos para exportar.";return;}
-    const printWindow=(kind==="pdf"||kind==="summary-pdf"||kind==="profile-pdf")?window.open("","_blank","width=1024,height=768"):null;
-    if((kind==="pdf"||kind==="summary-pdf"||kind==="profile-pdf")&&!printWindow){status.textContent="Permite ventanas emergentes para guardar el PDF.";return;}
     this._exchangeBusy=true;status.textContent=`Consultando ${games.length} acta(s) autorizadas…`;
-    if(printWindow)printWindow.document.body.textContent="Preparando informe completo…";
     try {
-      const reports=await this._readSelected(games,true);
+      const reports=await reportReadDeadline(()=>this._readSelected(games,true),60000);
       if(kind==="pdf"||kind==="summary-pdf"||kind==="profile-pdf") {
         const teamName=DataStore.getTeamById?.(context.teamId)?.name||"Equipo";
         const seasonName=DataStore.getActiveSeasonDisplayName?.(context.teamId)||"Temporada";
@@ -166,7 +172,12 @@ export class ReportsViewV53 extends ReportsViewV50 {
             renderSelectedGamesOverview(reports.map(r=>({game:r.game,stats:r.stats})),{title:"Resumen visual · selección de partidos"})+
             renderGuidedCoachV72(guideCoachV72(reports))+quality+renderGameStatisticsGlossary()+'</section>';
         const authorization=this.reportAccessPolicy.authorizeExport(ReportType.SEASON_DOSSIER,context);
-        if(!authorization.allowed||!ReportExporter.printReport(kind==="pdf"?"IQBasket_Informe_Completo":kind==="profile-pdf"?"IQBasket_"+profile.key:"IQBasket_Resumen_Visual",html,{authorization,printWindow})) throw new Error("No se pudo preparar el PDF o faltan permisos.");
+        if(!authorization.allowed)throw Error("Faltan permisos de exportación.");
+        showPreparedReport({title:kind==="pdf"?"IQBasket_Informe_Completo":kind==="profile-pdf"?"IQBasket_"+profile.key:"IQBasket_Resumen_Visual",html,host:status,authorize:()=>{
+          const c=this._reportContext();
+          return id(c.teamId)===id(context.teamId)&&id(c.teamSeasonId)===id(context.teamSeasonId)&&reports.every(r=>this.reportAccessPolicy.canExport(ReportType.GAME_STATS,{...c,gameId:r.game.id}))
+            ?this.reportAccessPolicy.authorizeExport(ReportType.SEASON_DOSSIER,c):null;
+        }});
       } else if(kind==="manifest-json") {
         this._download(serializeReportAuditManifestV78(reports),"application/json;charset=utf-8","IQBasket_Auditoria_Informes_V78.json");
       } else if(kind==="csv") {
@@ -183,7 +194,7 @@ export class ReportsViewV53 extends ReportsViewV50 {
         throw new Error("Formato de exportación no compatible.");
       }
       status.textContent=`Preparados ${games.length} partido(s). ${(kind==="pdf"||kind==="summary-pdf"||kind==="profile-pdf")?"Selecciona Guardar como PDF en la impresión.":"Archivo exportado."}`;
-    }catch(error){status.textContent=`Exportación cancelada: ${error.message}`;if(printWindow&&!printWindow.closed)printWindow.document.body.textContent=status.textContent;}
+    }catch(error){status.textContent=`Exportación cancelada: ${error.message}`;}
     finally{this._exchangeBusy=false;}
   }
 
@@ -205,40 +216,41 @@ export class ReportsViewV53 extends ReportsViewV50 {
     if(!this.reportAccessPolicy.canExport(ReportType.PLAYER_STATS,playerScope)){
       status.textContent="No tienes permiso de exportación sobre este jugador.";return;
     }
-    const printWindow=window.open("","_blank","width=1024,height=768");
-    if(!printWindow){status.textContent="Permite ventanas emergentes para guardar el PDF.";return;}
-    this._exchangeBusy=true;printWindow.document.body.textContent="Consultando actas individuales…";
+    this._exchangeBusy=true;status.textContent="Consultando actas individuales…";
     try{
-      const reports=await this._readSelected(selected,true);
-      // Raw source for missing-value fidelity; never use normalized acta values as benchmarks.
-      const games=reports.map(report=>report.game);
-      const stats=await loadAuthorizedPlayerSeasonStats({
+      // Individual export needs only exact games and authorized raw boxscores,
+      // not full team reports, opponent events or another player's acta.
+      const games=selected;
+      const gameAllowed=()=>games.every(game=>id(game.team_id??game.teamId)===id(context.teamId)&&
+        id(game.team_season_id??game.teamSeasonId)===id(context.teamSeasonId)&&
+        this.reportAccessPolicy.canExport(ReportType.GAME_STATS,{...context,gameId:game.id})&&
+        this.reportAccessPolicy.canExport(ReportType.PLAYER_STATS,{...playerScope,gameId:game.id}));
+      if(!gameAllowed())throw Error("Partidos fuera del alcance autorizado.");
+      const stats=await reportReadDeadline(()=>loadAuthorizedPlayerSeasonStats({
         supabase,policy:this.reportAccessPolicy,context,players:[player],games
-      });
-      const intelligence=await this._loadReportIntelligence(context,{players:[player],games},stats,true);
+      }),30000);
+      const intelligence=await reportReadDeadline(()=>this._loadReportIntelligence(context,{players:[player],games},stats,true),30000);
       if(id(this._reportContext().teamId)!==id(context.teamId) ||
         id(this._reportContext().teamSeasonId)!==id(context.teamSeasonId) ||
         !this.reportAccessPolicy.canExport(ReportType.PLAYER_STATS,playerScope))
         throw new Error("Ha cambiado tu autorización, equipo o temporada.");
-      for(const report of reports){
-        const scoped={...report.context,playerId:player.id,
-          playerTeamId:player.team_id||player.teamId||context.teamId};
-        if(!report.policy.canExport(ReportType.PLAYER_STATS,scoped))
-          throw new Error("No puedes exportar este jugador para toda la selección.");
-      }
+      if(!gameAllowed())throw Error("No puedes exportar el jugador para toda la selección.");
       const teamName=DataStore.getTeamById?.(context.teamId)?.name||"Equipo";
       const seasonName=DataStore.getActiveSeasonDisplayName?.(context.teamId)||"Temporada";
-      const individualReports=reports.map(report=>({...report,stats:stats.filter(row=>id(row.game_id??row.gameId)===id(report.game.id))}));
+      const individualReports=games.map(game=>({game,players:[player],stats:stats.filter(row=>id(row.game_id??row.gameId)===id(game.id))}));
       let html=renderPlayerDevelopmentBriefV77({reports:individualReports,player,fromDate,toDate,teamName,seasonName});
       html+=renderPlayerCompleteBoxScore({player,games,stats});
       html+=renderPlayerReportIntelligence(intelligence.get(id(player.id)));
       const authorization=this.reportAccessPolicy.authorizeExport(ReportType.PLAYER_STATS,playerScope);
-      if(!authorization.allowed||!ReportExporter.printReport("IQBasket_Seguimiento_Jugador",html,{authorization,printWindow}))
-        throw new Error("No se pudo preparar el PDF individual.");
-      status.textContent="Informe individual preparado. Selecciona Guardar como PDF.";
+      if(!authorization.allowed)throw Error("No tienes permiso de exportación.");
+      showPreparedReport({title:"IQBasket_Seguimiento_Jugador",html,host:status,authorize:()=>{
+        const c=this._reportContext();return id(c.teamId)===id(context.teamId)&&id(c.teamSeasonId)===id(context.teamSeasonId)&&gameAllowed()
+          ?this.reportAccessPolicy.authorizeExport(ReportType.PLAYER_STATS,playerScope):null;
+      }});
+      status.textContent="Informe individual preparado. Revisa el documento y pulsa Imprimir / Guardar PDF.";
     }catch(error){
       status.textContent="Informe individual cancelado: "+String(error.message||error);
-      if(!printWindow.closed)printWindow.document.body.textContent=status.textContent;
+
     }finally{this._exchangeBusy=false;}
   }
 

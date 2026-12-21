@@ -5,13 +5,15 @@
  */
 import ReportsView from "./ReportsView.js";
 import { DataStore } from "../services/DataStore.js";
-import { ReportExporter } from "../services/ReportExporter.js";
+import { showPreparedReport } from "./reports/PreparedReportPreview.js";
+import { reportReadDeadline } from "../services/reports/ReportReadDeadline.js";
 import { ReportType } from "../security/ReportAccessPolicy.js";
 import { supabase as reportSupabase } from "../config/database.config.js";
 import { loadAuthorizedFinalGameReport } from "../services/games/GameFinalReportReadService.js";
 import { loadCompleteSeasonReports, buildCompleteSeasonReport } from "../services/reports/CompleteSeasonReportService.js";
 import { loadAuthorizedPlayerSeasonStats, replaceScopedPlayerStatsInMemory } from "../services/reports/PlayerSeasonReadService.js";
 import { renderPlayerCompleteBoxScore } from "./reports/PlayerCompleteBoxScore.js";
+import { loadPrivatePeerBenchmark } from "../services/commercial/PrivatePeerBenchmarkService.js";
 import { loadPlayerReportIntelligence } from "../services/reports/PlayerReportIntelligenceService.js";
 import { renderPlayerReportIntelligence } from "./reports/PlayerReportIntelligence.js";
 import { selectPlayerReportGames, playerReportSelectionKey } from "../services/reports/PlayerReportMatchScope.js";
@@ -88,6 +90,7 @@ export class ReportsViewV50 extends ReportsView {
       ${current ? renderPlayerReportIntelligence(this._playerReportIntelligence.get(normalizeId(player.id))) : ""}
       <div class="iq-player-visuals" style="margin-top:14px;break-before:page;page-break-before:always">
         <h3 style="font-size:13px;color:#334155;margin-bottom:8px">Gráficas complementarias · ${escapeHtml(label)}</h3>
+        ${current&&this._playerEventsUnavailable?'<p role="status">Mapa de tiro no disponible: no se pudo completar su consulta. Las estadísticas verificadas siguen disponibles.</p>':""}
         ${original}
       </div>
     </section>`;
@@ -133,10 +136,26 @@ export class ReportsViewV50 extends ReportsView {
 
   /** Benchmark only the same game scope; no peer identity is retained in the report. */
   async _loadReportIntelligence(context, selection, stats, requireExport = false) {
+    const role=this.auth?.getAuthenticatedRole?.();
+    const peerAggregatesByPlayer=new Map();
+    const privateMode=["JUGADOR","FAMILIA_TUTOR"].includes(role);
+    // Private mode never requests arbitrary date/rival subsets. Only one
+    // explicitly selected match or the exact full-season selection is eligible.
+    if(privateMode&&selection.players.length===1){
+      const all=this._exportableGames(context);
+      const full=selection.games.length===all.length&&selection.games.every(g=>all.some(a=>normalizeId(a.id)===normalizeId(g.id)));
+      if(selection.games.length===1||full){
+        const player=selection.players[0];
+        try{peerAggregatesByPlayer.set(normalizeId(player.id),await loadPrivatePeerBenchmark(reportSupabase,{
+          playerId:player.id,mode:role==="JUGADOR"?"PLAYERS":"FAMILIES",teamSeasonId:context.teamSeasonId,
+          gameId:selection.games.length===1?selection.games[0].id:null
+        }));}catch{/* preserve the own report without an unavailable cohort */}
+      }
+    }
     return loadPlayerReportIntelligence({
       supabase: reportSupabase, policy: this.reportAccessPolicy, context,
       players: selection.players, games: selection.games, stats,
-      authorizedPlayers: this._authorizedPlayers(), requireExport
+      authorizedPlayers: privateMode?[]:this._authorizedPlayers(), requireExport, peerAggregatesByPlayer
     });
   }
 
@@ -153,8 +172,8 @@ export class ReportsViewV50 extends ReportsView {
     content.textContent = "Recuperando actas y tiros individuales actualizados…";
     try {
       const selection = this._playerSelection(context);
-      const stats = await this._loadPlayerSelection(context, selection);
-      const intelligence = await this._loadReportIntelligence(context, selection, stats);
+      const stats = await reportReadDeadline(()=>this._loadPlayerSelection(context, selection),30000);
+      const intelligence = await reportReadDeadline(()=>this._loadReportIntelligence(context, selection, stats),30000);
       if (token !== this._playerReadToken || normalizeId(this.selectedPlayerId) !== selected
         || !this._isCurrentPlayerSelection(selection, context)) return;
       const stillAllowed = selection.players.every(player => this.reportAccessPolicy.canView(ReportType.PLAYER_STATS, {
@@ -172,6 +191,7 @@ export class ReportsViewV50 extends ReportsView {
     } catch (error) {
       console.warn("[ReportsViewV50] Lectura individual cancelada:", error);
       if (token === this._playerReadToken && this.reportMode === "player") {
+        ++this._playerReadToken;
         content.textContent = `No se ha podido recuperar el informe individual actualizado. ${error.message || "Reintenta la lectura."} No se ha modificado ningún dato.`;
       }
     }
@@ -191,19 +211,17 @@ export class ReportsViewV50 extends ReportsView {
     try { selection = this._playerSelection(context); }
     catch (error) { button.title = error.message; return; }
     if (!this._canExportPlayers(context, selection.players)) return;
-    // Safari exige abrir la ventana dentro del clic, antes de cualquier await.
-    const printWindow = window.open("", "_blank", "width=1024,height=768");
-    if (!printWindow) {
-      alert("Permite ventanas emergentes para imprimir el informe de jugadores.");
-      return;
-    }
     this._playerPdfRunning = true;
     button.disabled = true;
-    printWindow.document.body.textContent = "Recuperando estadísticas individuales actualizadas…";
+    const initialText = button.textContent;
+    button.parentElement?.querySelector("[data-individual-export-status]")?.remove();
+    const status = document.createElement("p");status.dataset.individualExportStatus="";status.setAttribute("role","status");button.after(status);
+    button.textContent="Preparando informe…";
+    status.textContent="Recuperando estadísticas individuales actualizadas…";
     try {
       const selected = normalizeId(this.selectedPlayerId);
-      const stats = await this._loadPlayerSelection(context, selection);
-      const intelligence = await this._loadReportIntelligence(context, selection, stats, true);
+      const stats = await reportReadDeadline(()=>this._loadPlayerSelection(context, selection),30000);
+      const intelligence = await reportReadDeadline(()=>this._loadReportIntelligence(context, selection, stats, true),30000);
       if (!this._isCurrentPlayerSelection(selection, context)
         || normalizeId(this.selectedPlayerId) !== selected
         || !this._canExportPlayers(this._reportContext(), selection.players)) {
@@ -227,17 +245,17 @@ export class ReportsViewV50 extends ReportsView {
         playerId: selection.players[0].id,
         playerTeamId: selection.players[0].team_id || selection.players[0].teamId || context.teamId
       });
-      if (!ReportExporter.printReport(`IQBasket_Jugador_${safeTitle(name)}_${safeTitle(selection.games.length === 1 ? scopeLabel : season)}`, html, {
-        authorization: decision, printWindow
-      })) throw new Error("El navegador no ha podido preparar el PDF.");
+      if(!decision.allowed) throw Error("No tienes permiso de exportación.");
+      showPreparedReport({title:`IQBasket_Jugador_${safeTitle(name)}_${safeTitle(selection.games.length === 1 ? scopeLabel : season)}`,html,host:button,
+        authorize:()=>this._isCurrentPlayerSelection(selection,context)&&this._canExportPlayers(this._reportContext(),selection.players)
+          ?this.reportAccessPolicy.authorizeExport(ReportType.PLAYER_STATS,{...this._reportContext(),playerId:selection.players[0].id,playerTeamId:selection.players[0].team_id||selection.players[0].teamId||context.teamId}):null});
+      status.textContent="Informe completo. Revisa la vista previa y pulsa Imprimir / Guardar PDF.";
     } catch (error) {
       console.warn("[ReportsViewV50] Exportación individual cancelada:", error);
-      if (!printWindow.closed && printWindow.document?.body) {
-        printWindow.document.body.textContent = `No se ha generado un PDF incompleto. ${error.message || "Vuelve a intentarlo."}`;
-      }
+      status.textContent = `No se ha generado un PDF incompleto. ${error.message || "Vuelve a intentarlo."}`;
     } finally {
       this._playerPdfRunning = false;
-      if (button.isConnected) button.disabled = !this._playerReportReady || !this._canExportPlayers(this._reportContext(), this._authorizedPlayers().filter(player => this.selectedPlayerId === "all" || normalizeId(player.id) === normalizeId(this.selectedPlayerId)));
+      if (button.isConnected) {button.textContent=initialText;button.disabled = !this._playerReportReady || !this._canExportPlayers(this._reportContext(), this._authorizedPlayers().filter(player => this.selectedPlayerId === "all" || normalizeId(player.id) === normalizeId(this.selectedPlayerId)));}
     }
   }
 
@@ -253,7 +271,7 @@ export class ReportsViewV50 extends ReportsView {
       .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
   }
 
-  /** Apertura sin await para evitar bloqueo de ventana emergente en iOS Safari. */
+  /** El informe se prepara en primer plano antes de abrir cualquier ventana. */
   async _exportCompleteSeason(button) {
     if (this._completeSeasonExportRunning) return;
     const context = this._reportContext();
@@ -264,18 +282,13 @@ export class ReportsViewV50 extends ReportsView {
       button.title = "Sin permiso de exportación o sin partidos autorizados en esta temporada.";
       return;
     }
-    const printWindow = window.open("", "_blank", "width=1024,height=768");
-    if (!printWindow) {
-      alert("El navegador ha bloqueado la ventana. Permite ventanas emergentes para exportar el PDF.");
-      return;
-    }
     this._completeSeasonExportRunning = true;
     button.disabled = true;
     const initialText = button.textContent;
     button.textContent = `Preparando ${games.length} informe(s)…`;
-    printWindow.document.body.textContent = `Preparando los ${games.length} informes autorizados. No cierres esta ventana.`;
+    const status=document.createElement("p");status.setAttribute("role","status");button.after(status);status.textContent="Consultando actas autorizadas…";
     try {
-      const reports = await loadCompleteSeasonReports({
+      const reports = await reportReadDeadline(()=>loadCompleteSeasonReports({
         games,
         teamId: context.teamId,
         teamSeasonId: context.teamSeasonId,
@@ -285,7 +298,7 @@ export class ReportsViewV50 extends ReportsView {
           auth: this.auth,
           gameId
         })
-      });
+      }),60000);
       // Revocar una sesión, cambiar de equipo/temporada o perder permisos durante
       // la lectura debe cancelar el documento antes de sacarlo del navegador.
       const current = this._reportContext();
@@ -299,16 +312,17 @@ export class ReportsViewV50 extends ReportsView {
       const seasonName = DataStore.getActiveSeasonDisplayName?.(context.teamId) || "Temporada seleccionada";
       const html = buildCompleteSeasonReport({ reports, teamName, seasonName });
       const freshAuthorization = this.reportAccessPolicy.authorizeExport(ReportType.SEASON_DOSSIER, current);
-      if (!ReportExporter.printReport(`IQBasket_Completo_${seasonName}`, html, {
-        authorization: freshAuthorization,
-        printWindow
-      })) throw new Error("El navegador no ha podido abrir la impresión.");
+      if(!freshAuthorization.allowed) throw Error("No tienes permiso de exportación.");
+      showPreparedReport({title:`IQBasket_Completo_${seasonName}`,html,host:button,authorize:()=>{
+        const scope=this._reportContext();
+        return sameScope(scope,context)&&reports.every(({game})=>this.reportAccessPolicy.canExport(ReportType.GAME_STATS,gameScope(game,scope)))
+          ?this.reportAccessPolicy.authorizeExport(ReportType.SEASON_DOSSIER,scope):null;
+      }});
+      status.textContent="Informe de temporada preparado.";
     } catch (error) {
       console.warn("[ReportsViewV50] Exportación completa cancelada:", error);
-      if (!printWindow.closed && printWindow.document?.body) {
-        printWindow.document.body.textContent = `No se ha generado ningún informe parcial. ${error?.message || "Vuelve a intentarlo."}`;
-      }
-      button.title = "Se ha cancelado la exportación; revisa la ventana abierta y vuelve a intentarlo.";
+      status.textContent=`No se ha generado ningún informe parcial. ${error?.message || "Vuelve a intentarlo."}`;
+      button.title = "Se ha cancelado la exportación; vuelve a intentarlo.";
     } finally {
       this._completeSeasonExportRunning = false;
       if (button.isConnected) {

@@ -57,6 +57,18 @@ export class ReportExporter {
       return false;
     }
 
+    if(options.manualPrint && !options.printWindow){
+      // The complete document exists before the click opens a tab. Loading a
+      // blob URL does not need the original tab to keep running on iOS.
+      const doc=ReportExporter.buildReportDocument(title,contentHtml,options);
+      const url=URL.createObjectURL(new Blob([doc],{type:"text/html;charset=utf-8"}));
+      const opened=window.open(url,"_blank");
+      if(!opened){URL.revokeObjectURL(url);return false;}
+      try{opened.opener=null;}catch{/* browser already isolated the tab */}
+      setTimeout(()=>URL.revokeObjectURL(url),10*60*1000);
+      return true;
+    }
+
     // Una ventana proporcionada debe proceder del clic del usuario después de
     // autorizar. Sin ella se conserva el flujo anterior de impresión de un partido.
     const printWindow = options?.printWindow || window.open("", "_blank", "width=1024,height=768");
@@ -67,12 +79,23 @@ export class ReportExporter {
       return false;
     }
 
+    const htmlDoc = ReportExporter.buildReportDocument(title, contentHtml, options);
+
+    printWindow.document.open();
+    printWindow.document.write(htmlDoc);
+    printWindow.document.close();
+    return true;
+  }
+
+  /** Render the fully prepared document. Preview never auto-prints or executes a script. */
+  static buildReportDocument(title, contentHtml, options = {}) {
     const safeTitle = String(title ?? "Informe_IQ_Basket").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
-    const htmlDoc = `
+    return `
       <!DOCTYPE html>
       <html lang="${I18n.getLocale ? I18n.getLocale() : 'es'}">
       <head>
         <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>${safeTitle}</title>
         <style>
           @page {
@@ -110,25 +133,26 @@ export class ReportExporter {
           }
           h1, h2, h3, h4 { margin: 0 0 8px 0; font-weight: 800; }
           svg { max-width: 100%; }
+          .iq-print-actions{padding:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#eff6ff;border-bottom:1px solid #bfdbfe;position:sticky;top:0;z-index:10}
+          .iq-print-actions button{background:#1e40af;color:white;border:0;border-radius:8px;padding:12px 16px;min-height:44px;font-weight:700;font:inherit}
+          @media screen{body{padding:8px;overflow-x:auto}}
+          @media print{.iq-print-actions{display:none!important}}
         </style>
       </head>
       <body>
+        ${options.manualPrint?'<header class="iq-print-actions"><button type="button" onclick="window.print()">Imprimir / Guardar PDF</button><span>En iPhone también puedes utilizar Compartir → Imprimir.</span></header>':""}
         ${contentHtml}
-        <script>
+        ${options.preview||options.manualPrint?"":`<script>
           window.onload = function() {
             window.focus();
             window.print();
             window.onafterprint = function() { window.close(); };
           };
-        </script>
+        </script>`}
       </body>
       </html>
     `;
 
-    printWindow.document.open();
-    printWindow.document.write(htmlDoc);
-    printWindow.document.close();
-    return true;
   }
 }
 

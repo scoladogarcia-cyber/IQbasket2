@@ -6,6 +6,8 @@ import {TranslationStore} from "../../services/TranslationStore.js";
 import {I18n} from "../../services/I18nService.js";
 import {ROUTE_PERMISSIONS} from "../../security/permissions.js";
 import {PackageDashboardService,PACKAGE_READ,dashboardDeadline} from "../../services/commercial/PackageDashboardService.js";
+import {mountDashboardPlayerReview} from "./DashboardPlayerReview.js";
+import {DataStore} from "../../services/DataStore.js";
 import {mountIndividualProgress} from "./IndividualProgressV94View.js";
 import {INDIVIDUAL_PROGRESS_LOCALES} from "../../locales/individualProgressV94.js";
 import {PACKAGE_DASHBOARD_LOCALES} from "../../locales/packageDashboardsV91.js";
@@ -145,16 +147,22 @@ export async function renderPackageHome(container,route,auth,context={}){
   container.innerHTML=styles+`<section class="iq-pd" data-package-dashboard="${id}"><header class="iq-pd-hero"><p>${translate(pkg.titleKey)}</p><h1>${t(id.toLowerCase())}</h1><p>${esc(header.filter(Boolean).join(" · "))}</p></header>
   <p class="iq-pd-note">${data?.history?esc(data.review?dict.familyReview:progressCopy.scope):t(id==="FAMILIES"?(data?.review?"familyReview":"familyNote"):id==="COACHES"&&state.coachScope==="mine"?"mySessionsNote":"scopeNote")}</p>${data&&!error&&!loading?renderQuickActions(data):""}${familySelector(data||last)}${filters(data||last)}
   <div role="status" aria-live="polite">${loading?t(data?"loadingDetails":"loading"):error?t(error==="period"?"invalidPeriod":error==="timeout"?"loadTimedOut":"unavailable"):data?.partial?t("partial"):""}</div>
-  ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${data&&!error?(data.history?`<div data-individual-progress></div>${!data.review&&!data.historyOnly?`<details class="iq-pd-card"><summary>${esc(progressCopy.details)} · ${esc(scope.teamName||"")} ${esc(scope.seasonName||"")}</summary>${renderBody(data)}</details>`:""}`:` ${["PLAYERS","FAMILIES"].includes(id)&&!data.empty?`<p class="iq-pd-note" role="status">${esc(progressCopy.unavailable)}</p>`:""}${renderEssentialBody(data)}`):""}${data&&!error&&!data.review?links(data):""}</section>`;
+  ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${data&&!error&&!loading&&["TEAMS","COACHES"].includes(id)&&data.scope?.teamSeasonId&&data.coachScope!=="mine"?'<div data-dashboard-player-review></div>':""}${data&&!error?(data.history?`<div data-individual-progress></div>${!data.review&&!data.historyOnly?`<details class="iq-pd-card"><summary>${esc(progressCopy.details)} · ${esc(scope.teamName||"")} ${esc(scope.seasonName||"")}</summary>${renderBody(data)}</details>`:""}`:` ${["PLAYERS","FAMILIES"].includes(id)&&!data.empty?`<p class="iq-pd-note" role="status">${esc(progressCopy.unavailable)}</p>`:""}${renderEssentialBody(data)}`):""}${data&&!error&&!data.review?links(data):""}</section>`;
   if(data&&!error&&!loading&&!data.history&&!data.empty){
    const scopeLabel=[...header,state.from,state.to].filter(Boolean).join(" · ");
    const canExport=()=>current()&&["TEAMS","COACHES"].includes(id)&&auth.can?.(Permission.GENERATE_REPORT,scope)===true&&auth.canPreview?.(Permission.GENERATE_REPORT,scope)===true&&auth.can?.(Permission.EXPORT_REPORT,scope)===true&&auth.canPreview?.(Permission.EXPORT_REPORT,scope)===true&&(!context.strictSnapshot||context.strictSnapshot.globalSuperadmin||context.strictSnapshot.teamOperations.includes("TEAM_EXPORT"));
    bindLocalAssistantV95(container.querySelector("[data-v95-local-assistant]"),id,data,{locale,label:k=>dict[k]||k,scopeLabel,canExport});
   }
+  const reviewRoot=container.querySelector("[data-dashboard-player-review]");
+  if(reviewRoot&&data?.scope){
+    const scope=data.scope;
+    mountDashboardPlayerReview(reviewRoot,{auth,client:service.client,teamId:scope.teamId,teamSeasonId:scope.teamSeasonId,
+      players:service.roster(scope),team:DataStore.getTeamById?.(scope.teamId)||{},initialPlayerId:state.playerId});
+  }
   if(data?.history&&!error){
    const pid=String(data.player?.player_id??data.player?.id??"");
    if(!progressStates.has(pid))progressStates.set(pid,{});
-   mountIndividualProgress(container.querySelector("[data-individual-progress]"),data.history,{locale,field:state.field,state:progressStates.get(pid),profile:id});
+   mountIndividualProgress(container.querySelector("[data-individual-progress]"),data.history,{locale,field:state.field,state:progressStates.get(pid),profile:id,client:service.client,player:data.player});
   }
   container.querySelector("[data-essential-advanced]")?.addEventListener("toggle",e=>{advancedOpen=e.currentTarget.open;});
   container.querySelector(".iq-pd-athletes")?.addEventListener("toggle",event=>{familyMenuOpen=event.currentTarget.open;});
