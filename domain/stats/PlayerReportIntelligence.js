@@ -2,13 +2,12 @@
  * Individual report evidence. Uses the same raw-acta calculations as benchmarking.
  * No individual peer identity/distribution ever leaves this projection.
  */
-import { aggregatePlayerStats, BENCHMARK_METRICS, eligible, median, buildSelfBenchmark, MIN_TEAM_SAMPLE } from "./BenchmarkEngine.js";
+import { aggregatePlayerStats, BENCHMARK_METRICS, eligible, summarizePeers, buildSelfBenchmark, MIN_TEAM_SAMPLE } from "./BenchmarkEngine.js";
 import { isFinishedGame } from "../commercial/PackageDashboardMetrics.js";
 
 export const MIN_REPORT_PEERS = MIN_TEAM_SAMPLE; // excludes the subject
 const id = value => String(value ?? "");
 const round = value => Number.isFinite(value) ? Math.round(value * 10) / 10 : null;
-const mean = values => values.reduce((a,b)=>a+b,0)/values.length;
 const gameDate = game => String(game.date ?? game.game_date ?? "").slice(0,10);
 
 const roles = {
@@ -80,15 +79,16 @@ export function buildPlayerReportIntelligence({player, games=[], stats=[], peerI
     const own=subject?.values?.[metric.code];
     const valid=subject&&eligible(rule,subject);
     const peers=others.filter(a=>eligible(rule,a)).map(a=>a.values[metric.code]);
-    const enough=valid&&peers.length>=MIN_REPORT_PEERS;
+    const summary=valid?summarizePeers(peers,own,metric.higher):null;
+    const enough=!!summary;
     // Private callers receive a fixed-scope aggregate from the server, never
     // individual peer values. Require all aggregate fields to be valid.
     const reference=peerAggregates.find(r=>r.code===metric.code&&Number.isInteger(r.n)&&r.n>=MIN_REPORT_PEERS&&
       [r.mean,r.median,r.q25,r.q75].every(Number.isFinite)&&r.q25<=r.median&&r.median<=r.q75);
     const privateReady=Boolean(valid&&reference&&!enough);
     const ready=enough||privateReady;
-    const avg=enough?mean(peers):privateReady?reference.mean:null,mid=enough?median(peers):privateReady?reference.median:null;
-    const favorable=enough?((peers.filter(v=>metric.higher?v<own:v>own).length+peers.filter(v=>v===own).length/2)/peers.length):
+    const avg=enough?summary.mean:privateReady?reference.mean:null,mid=enough?summary.median:privateReady?reference.median:null;
+    const favorable=enough?summary.favorable:
       privateReady?((metric.higher?own>=reference.q75:own<=reference.q25)?0.75:(metric.higher?own<=reference.q25:own>=reference.q75)?0.25:0.5):null;
     const external=valid?["NATIONAL","FEDERATION"].map(kind=>verifiedReportReference(references.find(ref=>ref.kind===kind&&ref.metricCode===metric.code),cohort,metric.code)): [null,null];
     return {code:metric.code,label:metric.label,higher:metric.higher,priority:priorities.has(metric.code),

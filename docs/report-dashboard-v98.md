@@ -15,3 +15,7 @@ El flujo V97 abría about:blank antes de leer estadísticas. Los navegadores mó
 
 ## Despliegue
 Migración aditiva aplicada a producción con el registro de migración de Supabase; no hay DML. Verificadas las llamadas de temporada y partido, denegación de contexto ajeno, relación de tutor válida, denegación del jugador no vinculado y permisos EXECUTE. La compilación Pages y CI validan el frontend. El test en iPhone físico sigue siendo una comprobación de aceptación del usuario; WebKit automatizado no equivale a un dispositivo iOS real.
+
+### V99 — cohort consistency
+
+The previous V96 player-detail comparison included the selected player when calculating the median and minimum sample size, while its dots excluded that player. V99 uses `summarizePeers` in the detail chart, dashboard and report, with the selected player excluded from all reference statistics, a minimum of five **other** eligible players and midpoint handling of ties in relative percentile. Rates use each player's accumulated totals divided by that player's accumulated minutes × 40, followed by an equally weighted mean/median of the individual rates. This differs from a minutes-weighted team rate. The private aggregate already excluded the subject and needs no database change. The private comparison now explicitly labels the median. No raw player data or permissions are modified.

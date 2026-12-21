@@ -75,27 +75,30 @@ export function eligible(metric,agg){
   if(metric.minThreeAttempts&&(!Number.isFinite(t.fg3a)||t.fg3a<metric.minThreeAttempts))return false;
   return Number.isFinite(agg.values[metric.code]);
 }
-function percentile(values,target,higher=true){
-  if(values.length<2||!Number.isFinite(target))return null;
-  const below=values.filter(v=>v<target).length,equal=values.filter(v=>v===target).length;
-  const raw=(below+(equal-1)/2)/(values.length-1)*100;
-  return round(higher?raw:100-raw,0);
+/** One reference per eligible OTHER player, weighted equally. Target never belongs
+ * to values. Use the same midrank percentile in plots, reports and trends. */
+export function summarizePeers(values,target,higher=true){
+  const peers=values.filter(Number.isFinite);
+  if(peers.length<MIN_TEAM_SAMPLE||!Number.isFinite(target))return null;
+  const favorable=(peers.filter(v=>higher?v<target:v>target).length+peers.filter(v=>v===target).length/2)/peers.length;
+  return {mean:peers.reduce((a,b)=>a+b,0)/peers.length,median:median(peers),sampleSize:peers.length,favorable,percentile:round(favorable*100,0)};
 }
 export function buildTeamBenchmark({targetPlayerId,statsByPlayer=new Map()}={}){
-  const aggregates=new Map([...statsByPlayer].map(([id,stats])=>[String(id),aggregatePlayerStats(stats)]));
-  const target=aggregates.get(String(targetPlayerId));
+  const aggregates=new Map([...statsByPlayer].map(([id,stats])=>{
+    try{return [String(id),aggregatePlayerStats(stats)];}catch{return [String(id),null];}
+  }));
+  const targetId=String(targetPlayerId),target=aggregates.get(targetId);
   if(!target)return {metrics:[],sampleSize:0};
+  const others=[...aggregates].filter(([id,a])=>id!==targetId&&a).map(([,a])=>a);
   const metrics=BENCHMARK_METRICS.map(metric=>{
     if(!eligible(metric,target))return {...metric,value:null,percentile:null,sampleSize:0,status:"INSUFFICIENT_PLAYER_SAMPLE",distribution:[]};
-    const cohort=[...aggregates.values()].filter(a=>eligible(metric,a)).map(a=>a.values[metric.code]);
-    const ready=cohort.length>=MIN_TEAM_SAMPLE;
-    // Raw distribution is anonymous and is never returned below the sample floor.
-    const peers=ready?[...aggregates].filter(([id,a])=>id!==String(targetPlayerId)&&eligible(metric,a)).map(([,a])=>a.values[metric.code]).sort((a,b)=>a-b):[];
-    return {...metric,value:round(target.values[metric.code]),percentile:ready?percentile(cohort,target.values[metric.code],metric.higher):null,
-      sampleSize:cohort.length,status:ready?"READY":"SMALL_TEAM_SAMPLE",distribution:peers,
-      targetRaw:target.values[metric.code],median:ready?median(cohort):null};
+    const peers=others.filter(a=>eligible(metric,a)).map(a=>a.values[metric.code]).sort((a,b)=>a-b);
+    const summary=summarizePeers(peers,target.values[metric.code],metric.higher);
+    return {...metric,value:round(target.values[metric.code]),percentile:summary?.percentile??null,
+      sampleSize:peers.length,status:summary?"READY":"SMALL_TEAM_SAMPLE",distribution:summary?peers:[],
+      targetRaw:target.values[metric.code],median:summary?.median??null,mean:summary?.mean??null};
   });
-  return {metrics,sampleSize:aggregates.size,totals:target.totals};
+  return {metrics,sampleSize:others.length,totals:target.totals};
 }
 export function buildSelfBenchmark({earlyStats=[],recentStats=[]}={}){
   const early=aggregatePlayerStats(earlyStats),recent=aggregatePlayerStats(recentStats);

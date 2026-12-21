@@ -16,8 +16,11 @@ const all=projectBenchmark(snapshot),samePosition=projectBenchmark(snapshot,{pos
 assert.equal(m(all,"PTS_PER40").percentile,40);
 assert.equal(m(all,"PTS_PER40").value,12);
 assert.equal(m(all,"PTS_PER40").distribution.length,5);
-assert.equal(m(samePosition,"PTS_PER40").percentile,50);
-assert.equal(m(samePosition,"TOV_PER40").percentile,50);
+assert.equal(m(all,"PTS_PER40").median,16);
+assert.equal(m(all,"PTS_PER40").mean,14.4);
+assert.equal(m(all,"PTS_PER40").sampleSize,5);
+assert.equal(m(samePosition,"PTS_PER40").percentile,null);
+assert.equal(m(samePosition,"TOV_PER40").percentile,null);
 assert.equal(all.trend.length,2);
 assert.equal(all.trend[0].metrics.find(m=>m.code==="PTS_PER40").percentile,40);
 assert.equal(projectBenchmark(snapshot,{from:"2026-11-01"}).gamesCount,3);

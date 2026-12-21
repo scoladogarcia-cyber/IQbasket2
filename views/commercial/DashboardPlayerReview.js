@@ -1,7 +1,7 @@
 /** Visible on General/Teams/Coach: existing licensed benchmark plus individual
  * report analysis, without navigating through several nested menus. */
 import {BenchmarkService,canViewTeamBenchmark} from "../../services/player360/BenchmarkService.js";
-import {aggregatePlayerStats,BENCHMARK_METRICS,eligible,median} from "../../domain/stats/BenchmarkEngine.js";
+import {aggregatePlayerStats,BENCHMARK_METRICS,eligible,summarizePeers} from "../../domain/stats/BenchmarkEngine.js";
 import {buildPlayerReportIntelligence} from "../../domain/stats/PlayerReportIntelligence.js";
 import {renderDistribution,copyFor,escape as esc,intelligenceStyles} from "../player360/PlayerIntelligenceRenderer.js";
 import {renderPlayerReportIntelligence} from "../reports/PlayerReportIntelligence.js";
@@ -12,7 +12,7 @@ export function projectDashboardReview(snapshot,gameId="all"){
  const games=gameId==="all"?snapshot.games:snapshot.games.filter(g=>id(g.id)===id(gameId));
  if(!games.length||gameId!=="all"&&games.length!==1)throw Error("No hay partidos cerrados en esta selección.");
  const gameIds=new Set(games.map(g=>id(g.id))),rows=snapshot.rows.filter(r=>gameIds.has(id(r.game_id??r.gameId)));
- const player=snapshot.player,peerIds=snapshot.players.filter(p=>id(p.id)!==id(player.id)).map(p=>id(p.id));
+ const player=snapshot.player,peerIds=[...new Set(snapshot.players.filter(p=>id(p.id)!==id(player.id)).map(p=>id(p.id)))];
  const intelligence=buildPlayerReportIntelligence({player,games,stats:rows,peerIds});
  const aggregates=new Map(snapshot.players.map(p=>{
    try{return [id(p.id),aggregatePlayerStats(rows.filter(r=>id(r.player_id??r.playerId)===id(p.id)))];}
@@ -22,10 +22,9 @@ export function projectDashboardReview(snapshot,gameId="all"){
  const plots=BENCHMARK_METRICS.map(m=>{
    const rule=games.length===1?{...m,minGames:1,minMinutes:m.minMinutes?10:0,minAttempts:m.minAttempts?3:0,minThreeAttempts:m.minThreeAttempts?3:0}:m;
    const values=peerIds.map(pid=>aggregates.get(pid)).filter(a=>a&&eligible(rule,a)).map(a=>a.values[m.code]).sort((a,b)=>a-b);
-   const ready=!!own&&eligible(rule,own)&&values.length>=5;
    const target=own?.values[m.code]??null;
-   const pct=ready?Math.round(100*(values.filter(v=>m.higher?v<target:v>target).length+values.filter(v=>v===target).length/2)/values.length):null;
-   return {...m,status:ready?"READY":"SMALL_TEAM_SAMPLE",value:target,targetRaw:target,distribution:ready?values:[],median:ready?median(values):null,sampleSize:ready?values.length:0,percentile:pct};
+   const summary=own&&eligible(rule,own)?summarizePeers(values,target,m.higher):null;
+   return {...m,status:summary?"READY":"SMALL_TEAM_SAMPLE",value:target,targetRaw:target,distribution:summary?values:[],median:summary?.median??null,mean:summary?.mean??null,sampleSize:summary?.sampleSize??0,percentile:summary?.percentile??null};
  });
  return {intelligence,plots};
 }

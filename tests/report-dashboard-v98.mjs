@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {reportReadDeadline} from "../services/reports/ReportReadDeadline.js";
+import {buildTeamBenchmark} from "../domain/stats/BenchmarkEngine.js";
 import {buildPlayerReportIntelligence} from "../domain/stats/PlayerReportIntelligence.js";
 import {loadPrivatePeerBenchmark} from "../services/commercial/PrivatePeerBenchmarkService.js";
 import {projectDashboardReview} from "../views/commercial/DashboardPlayerReview.js";
@@ -9,6 +10,22 @@ const players=Array.from({length:7},(_,i)=>({id:"p"+i,primary_position:"PG",firs
 const games=Array.from({length:4},(_,i)=>({id:"g"+i,date:"2026-10-"+(10+i),play_state:"FINISHED",team_season_id:"ts"}));
 const rows=players.flatMap((p,i)=>games.map(g=>({player_id:p.id,game_id:g.id,date:g.date,team_season_id:"ts",minutes:20,points:i*2,fg2_made:i,fg2_attempted:9,fg3_made:0,fg3_attempted:3,ft_made:0,ft_attempted:0,off_reb:1,def_reb:2,assists:i,steals:1,blocks_made:0,blocks_received:0,turnovers:i,fouls_committed:1,fouls_drawn:0})));
 const snap={players,player:players[0],games,rows};
+// The selected player is an extreme value; the old graph incorrectly included
+// it when computing the reference and reported n including the subject.
+const season=projectDashboardReview(snap,"all");
+const older=buildTeamBenchmark({targetPlayerId:"p0",statsByPlayer:new Map(players.map(p=>[p.id,rows.filter(r=>r.player_id===p.id)]))});
+for(const code of ["PTS_PER40","PIR_PER40"]){
+ const metric=older.metrics.find(m=>m.code===code),plot=season.plots.find(m=>m.code===code),report=season.intelligence.metrics.find(m=>m.code===code);
+ assert.equal(metric.sampleSize,6);
+ assert.equal(metric.distribution.length,6);
+ assert.equal(metric.median,plot.median);
+ assert.equal(metric.mean,plot.mean);
+ assert.equal(Math.round(metric.median*10)/10,report.median);
+ assert.equal(Math.round(metric.mean*10)/10,report.mean);
+ assert.equal(metric.percentile,plot.percentile);
+}
+assert.equal(older.metrics[0].median,14);
+
 const projection=projectDashboardReview(snap,"g0");
 assert.equal(projection.intelligence.single,true);
 assert.equal(projection.plots[0].distribution.length,6);

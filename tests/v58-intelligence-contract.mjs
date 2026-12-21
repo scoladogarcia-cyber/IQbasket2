@@ -69,7 +69,7 @@ class MemoryStorage {
   assert.equal(p1.totalLoad,540);
 }
 
-// Team benchmarking: no percentile below five eligible players; P50 for median target.
+// Team benchmarking: five OTHER eligible players minimum; P50 for median target.
 {
   const game=(player,points,tov=2)=>[
     {player_id:player,game_id:"g1",minutes:40,points,turnovers:tov,fg2_made:5,fg2_attempted:10,fg3_made:1,fg3_attempted:3,ft_made:0,ft_attempted:0},
@@ -80,7 +80,9 @@ class MemoryStorage {
   assert.equal(buildTeamBenchmark({targetPlayerId:"p3",statsByPlayer:four}).metrics.find(m=>m.code==="PTS_PER40").percentile,null);
 
   const five=new Map([...four,["p5",game("p5",50)]]);
-  const points=buildTeamBenchmark({targetPlayerId:"p3",statsByPlayer:five}).metrics.find(m=>m.code==="PTS_PER40");
+  assert.equal(buildTeamBenchmark({targetPlayerId:"p3",statsByPlayer:five}).metrics.find(m=>m.code==="PTS_PER40").percentile,null);
+  const six=new Map([...five,["p6",game("p6",30)]]);
+  const points=buildTeamBenchmark({targetPlayerId:"p3",statsByPlayer:six}).metrics.find(m=>m.code==="PTS_PER40");
   assert.equal(points.percentile,50);
   assert.equal(points.sampleSize,5);
 
