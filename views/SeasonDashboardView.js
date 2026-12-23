@@ -1134,6 +1134,7 @@ export class SeasonDashboardView {
           </div>
 
           ${essentialMode?"</details>":""}
+          <div data-team-decision-v101></div>
           <div data-dashboard-player-review></div>
           <!-- HERO CARD PURPLE LÍDERES FIBA (Texto en blanco) -->
           <div class="purple-leaders-banner">
@@ -1195,6 +1196,12 @@ export class SeasonDashboardView {
       // scope and DOM root are captured before loading, and rechecked after.
       const reviewRoot=container.querySelector("[data-dashboard-player-review]");
       const reviewTeamId=this.currentTeamId;
+      const decisionRoot=container.querySelector("[data-team-decision-v101]");
+      // Do not increase the initial JS budget or block General if an optional chart fails.
+      if(decisionRoot)void Promise.all([import("./commercial/DecisionDashboardV101View.js"),import("../domain/commercial/PackageDashboardMetrics.js")]).then(([view,metrics])=>{
+        if(!decisionRoot.isConnected||this.currentTeamId!==reviewTeamId)return;
+        decisionRoot.innerHTML=view.renderTeamDecision(metrics.teamProjection(games,[]),I18n.getLocale?.()||"es");
+      }).catch(()=>{console.warn("[SeasonDashboard] Decision view unavailable");});
       if(reviewRoot){
         reviewRoot.textContent="Cargando análisis individual…";
         void import("./commercial/DashboardPlayerReview.js").then(({mountDashboardPlayerReview})=>{

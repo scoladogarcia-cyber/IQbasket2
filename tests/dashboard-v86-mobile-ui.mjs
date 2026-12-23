@@ -111,6 +111,8 @@ try {
       const root=document.getElementById("dashboard-content-area");
       const view=new SeasonDashboardView(null,{canPreview:()=>true});
       await view.render(root,DataStore.getActiveTeamId());
+      for(let attempt=0;attempt<50&&!root.querySelector('[data-decision-dashboard="team"]');attempt++)await new Promise(resolve=>setTimeout(resolve,30));
+      if(!root.querySelector('[data-decision-dashboard="team"]'))throw Error("V101 team visual decision summary missing");
       const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};};
       const hub=rect(document.querySelector("[data-v95-experience-hub]"));
       const dash=rect(root.querySelector(".clean-dashboard-wrapper"));
