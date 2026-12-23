@@ -792,7 +792,7 @@ export class PlayerStatsView {
               if (!active) { root.textContent = copy.denied; return; }
               root.replaceChildren();
               const comparison=document.createElement("div"),own=document.createElement("div");root.append(comparison,own);
-              mountPrivatePeerReview(comparison,{client:this.supabase,history,player:this.selectedPlayer,mode:role==="JUGADOR"?"PLAYERS":"FAMILIES",teamSeasonId,locale});
+              mountPrivatePeerReview(comparison,{client:this.supabase,history,player:this.selectedPlayer,mode:role==="JUGADOR"?"PLAYERS":"FAMILIES",teamSeasonId,locale,auth:this.auth});
               mountPersonalIntelligence(own, history.games.filter(g => g.team_season_id === teamSeasonId), locale);
             }).catch(() => { if (root.isConnected) root.textContent = copy.unavailable; });
           } else if (root && canViewTeamBenchmark(this.auth, context)) {

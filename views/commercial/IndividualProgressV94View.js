@@ -13,7 +13,7 @@ const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replac
 const css=`<style>
 .iq-progress{display:grid;gap:14px;min-width:0}.iq-progress .iq-pd-filters label{flex-basis:180px}.iq-progress figure{margin:0;min-width:0}.iq-progress svg{display:block;width:100%;height:auto;max-height:380px}.iq-progress-table{overflow:auto;max-width:100%;border:1px solid #d5cde6;border-radius:9px}.iq-progress table{width:100%;border-collapse:collapse;font-size:13px;text-align:right}.iq-progress th,.iq-progress td{padding:9px;border-bottom:1px solid #e1dcec;white-space:nowrap}.iq-progress th:first-child,.iq-progress td:first-child{text-align:left}.iq-progress th{font-weight:650}.iq-progress .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px}.iq-progress .legend span{display:flex;align-items:center;gap:5px}.iq-progress .legend i{display:inline-block;width:13px;height:4px}.iq-progress .iq-pd-kpi span{min-height:2.5em}.iq-progress details summary{cursor:pointer;padding:9px;font-weight:600}.iq-progress .progress-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 </style>`;
-export function mountIndividualProgress(root,snapshot,{locale="es",state={},field="pir",profile="PLAYERS",client=null,player=null}={}){
+export function mountIndividualProgress(root,snapshot,{locale="es",state={},field="pir",profile="PLAYERS",client=null,player=null,auth=null}={}){
  if(!root)return;
  const copy=INDIVIDUAL_PROGRESS_LOCALES[locale]||INDIVIDUAL_PROGRESS_LOCALES.es,t=k=>esc(copy[k]||k);
  const seasons=progressSeasons(snapshot),valid=new Set(seasons.map(s=>s.id));
@@ -64,7 +64,7 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   ${second?`<div class="iq-pd-card"><h2>${t("comparison")}</h2><p class="iq-pd-note">${t("compareNote")}</p>${table([copy.metric,name(state.seasonId),name(state.compareId)],[[copy.games,first.games,second.games],[copy.sessions,first.sessions,second.sessions],...stats.map(k=>[copy[k]+" · "+copy.totals,first.totals[k],second.totals[k]]),...stats.map(k=>[copy[k]+" · "+copy.average,first.averages[k],second.averages[k]])])}</div>`:""}</section>`;
   bindLocalAssistantV95(root.querySelector("[data-v95-local-assistant]"),profile,a,{locale,individual:true,label:k=>copy[k]||k});
   if(client&&player)mountPrivatePeerReview(root.querySelector("[data-private-peer-review]"),{
-   client,history:snapshot,player,mode:profile,seasonId:state.seasonId,teamSeasonId:state.teamSeasonId,locale
+   client,history:snapshot,player,mode:profile,seasonId:state.seasonId,teamSeasonId:state.teamSeasonId,locale,auth
   });
   const intelligenceRoot=root.querySelector("[data-private-intelligence]");
   // Honor the same per-context game-access field as the progression dashboard.

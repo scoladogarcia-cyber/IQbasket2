@@ -8,6 +8,7 @@ import { DataStore } from "../services/DataStore.js";
 import { showPreparedReport } from "./reports/PreparedReportPreview.js";
 import { reportReadDeadline } from "../services/reports/ReportReadDeadline.js";
 import { ReportType } from "../security/ReportAccessPolicy.js";
+import { Permission } from "../security/permissions.js";
 import { supabase as reportSupabase } from "../config/database.config.js";
 import { loadAuthorizedFinalGameReport } from "../services/games/GameFinalReportReadService.js";
 import { loadCompleteSeasonReports, buildCompleteSeasonReport } from "../services/reports/CompleteSeasonReportService.js";
@@ -16,6 +17,7 @@ import { renderPlayerCompleteBoxScore } from "./reports/PlayerCompleteBoxScore.j
 import { loadPrivatePeerBenchmark } from "../services/commercial/PrivatePeerBenchmarkService.js";
 import { loadPlayerReportIntelligence } from "../services/reports/PlayerReportIntelligenceService.js";
 import { renderPlayerReportIntelligence } from "./reports/PlayerReportIntelligence.js";
+import { filterReportGamesByDateV78 } from "../services/reports/ReportDateRangeV78.js";
 import { selectPlayerReportGames, playerReportSelectionKey } from "../services/reports/PlayerReportMatchScope.js";
 
 const gameScope = (game, context) => ({
@@ -24,6 +26,7 @@ const gameScope = (game, context) => ({
   teamSeasonId: game.team_season_id || game.teamSeasonId || context.teamSeasonId,
   gameId: game.id
 });
+const scoutingFormat = value => value === "scouting" || value === "scouting-detailed";
 const normalizeId = value => String(value ?? "");
 const safeTitle = value => String(value ?? "").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 90);
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -40,6 +43,7 @@ export class ReportsViewV50 extends ReportsView {
     this._playerReadToken = 0;
     this._playerReportReady = false;
     this._playerReportFormat = "complete";
+    this._scoutingDates = {fromDate:"",toDate:""};
     this._playerReportIntelligence = new Map();
     this._playerReportRawStats = [];
     this._playerReportRawScope = null;
@@ -103,7 +107,13 @@ export class ReportsViewV50 extends ReportsView {
       ? authorized
       : authorized.filter(player => normalizeId(player.id) === normalizeId(this.selectedPlayerId));
     if (!players.length) throw new Error("No hay jugadores autorizados en esta selección.");
-    const games = selectPlayerReportGames(this._getFilteredGames(), this.selectedGameId);
+    let games = selectPlayerReportGames(this._getFilteredGames(), this.selectedGameId);
+    if (scoutingFormat(this._playerReportFormat)) {
+      if(players.length!==1)throw Error("Selecciona un jugador para el informe profesional de scouting.");
+      if(!this._scoutingPermission(context,players[0]))throw Error("No tienes permiso para consultar este informe de scouting.");
+      games=filterReportGamesByDateV78(games,this._scoutingDates);
+      if(games.some(g=>normalizeId(g.team_id??g.teamId)!==normalizeId(context.teamId)||normalizeId(g.team_season_id??g.teamSeasonId)!==normalizeId(context.teamSeasonId)))throw Error("Partido fuera del equipo y temporada autorizados.");
+    }
     if (!games.length) throw new Error("No hay partidos de esta temporada con los filtros seleccionados.");
     if (!context.teamSeasonId) throw new Error("Selecciona una temporada válida para consultar las actas individuales.");
     return { players, games };
@@ -159,6 +169,40 @@ export class ReportsViewV50 extends ReportsView {
     });
   }
 
+  _scoutingPermission(context,player,requireExport=false){
+    const scope={...context,playerId:player.id,playerTeamId:context.teamId};
+    const method=requireExport?"canExport":"canView";
+    return this.reportAccessPolicy[method](ReportType.PLAYER_STATS,scope)&&
+      [Permission.GENERATE_REPORT,Permission.VIEW_PLAYER_STATS,...(requireExport?[Permission.EXPORT_REPORT]:[])].every(p=>this.auth?.canPreview?.(p,scope)===true);
+  }
+
+  /** A self-contained original scouting report; same authorized acta and
+   * comparator for screen and PDF. History is optional and separately scoped. */
+  async _renderScoutingSelection(context,selection,stats,intelligence,requireExport=false) {
+    const [{buildScoutingReport},{renderScoutingReport},{loadScoutingHistory,safeScoutingPhoto,loadScoutingPlayerProfile}]=await Promise.all([
+      import("../domain/stats/ScoutingReport.js"),
+      import("./reports/ScoutingReportRenderer.js"),
+      import("../services/reports/ScoutingReportService.js")
+    ]);
+    const player=selection.players[0],format=this._playerReportFormat;
+    const allowed=()=>this._isCurrentPlayerSelection(selection,context)&&this._scoutingPermission(context,player,requireExport);
+    const [history,profile]=await Promise.all([
+      loadScoutingHistory({client:reportSupabase,policy:this.reportAccessPolicy,auth:this.auth,context,player,dataStore:DataStore,requireExport}),
+      loadScoutingPlayerProfile(reportSupabase,player,allowed)
+    ]);
+    const analysis=intelligence.get(normalizeId(player.id));
+    const verifiedAnalysis=profile.primary_position?analysis:analysis?{...analysis,position:null,roleFocus:null}:null;
+    const team=DataStore.getTeamById?.(context.teamId);
+    const report=buildScoutingReport({
+      player:profile,games:selection.games,stats,intelligence:verifiedAnalysis,
+      events:Array.isArray(this._playerEvents)?this._playerEvents:this._getGameShotEvents?.(null,player.id)??[],history,
+      teamName:team?.name||"Equipo",category:team?.category||"",seasonName:DataStore.getActiveSeasonDisplayName?.(context.teamId)||"Temporada",
+      photo:safeScoutingPhoto(profile,reportSupabase)
+    });
+    if(format!==this._playerReportFormat)throw Error("El formato ha cambiado durante la consulta.");
+    return {html:renderScoutingReport(report,{detailed:format==="scouting-detailed"}),stillAllowed:()=>allowed()&&(!history||history.stillAllowed())};
+  }
+
   /** No dibujar un informe aparentemente vacío cuando falla la consulta. */
   async _refreshPlayerMode(container) {
     const content = container.querySelector("#report-view-content-area");
@@ -166,6 +210,7 @@ export class ReportsViewV50 extends ReportsView {
     const token = ++this._playerReadToken;
     const context = this._reportContext();
     const selected = normalizeId(this.selectedPlayerId);
+    const format=this._playerReportFormat;
     this._playerReportReady = false;
     this._playerReportIntelligence = new Map();
     this._playerReportRawScope = null;
@@ -174,17 +219,19 @@ export class ReportsViewV50 extends ReportsView {
       const selection = this._playerSelection(context);
       const stats = await reportReadDeadline(()=>this._loadPlayerSelection(context, selection),30000);
       const intelligence = await reportReadDeadline(()=>this._loadReportIntelligence(context, selection, stats),30000);
-      if (token !== this._playerReadToken || normalizeId(this.selectedPlayerId) !== selected
+      const scoutingResult=scoutingFormat(format)?await this._renderScoutingSelection(context,selection,stats,intelligence):null;
+      const scoutingHtml=scoutingResult?.html??null;
+      if (format!==this._playerReportFormat||token !== this._playerReadToken || normalizeId(this.selectedPlayerId) !== selected
         || !this._isCurrentPlayerSelection(selection, context)) return;
       const stillAllowed = selection.players.every(player => this.reportAccessPolicy.canView(ReportType.PLAYER_STATS, {
         ...context, playerId: player.id, playerTeamId: player.team_id || player.teamId || context.teamId
       }));
-      if (!stillAllowed) throw new Error("Tus permisos han cambiado durante la consulta.");
+      if (!stillAllowed||(scoutingResult&&!scoutingResult.stillAllowed())) throw new Error("Tus permisos han cambiado durante la consulta.");
       replaceScopedPlayerStatsInMemory(DataStore, { ...selection, stats });
       this._playerReportIntelligence = intelligence;
       this._playerReportRawStats = stats;
       this._playerReportRawScope = selection;
-      content.innerHTML = super._renderPlayerReport(selection.players, selection.games);
+      content.innerHTML = scoutingHtml??super._renderPlayerReport(selection.players, selection.games);
       this._playerReportReady = true;
       const button = container.querySelector("#btn-export-complete-players");
       if (button) button.disabled = !this._canExportPlayers(context, selection.players) || this._playerPdfRunning;
@@ -198,7 +245,7 @@ export class ReportsViewV50 extends ReportsView {
   }
 
   _canExportPlayers(context, players) {
-    return players.length > 0 && players.every(player => this.reportAccessPolicy.canExport(ReportType.PLAYER_STATS, {
+    return players.length > 0 && players.every(player => (!scoutingFormat(this._playerReportFormat)||this._scoutingPermission(context,player,true))&&this.reportAccessPolicy.canExport(ReportType.PLAYER_STATS, {
       ...context, playerId: player.id, playerTeamId: player.team_id || player.teamId || context.teamId
     }));
   }
@@ -220,9 +267,12 @@ export class ReportsViewV50 extends ReportsView {
     status.textContent="Recuperando estadísticas individuales actualizadas…";
     try {
       const selected = normalizeId(this.selectedPlayerId);
+      const format=this._playerReportFormat;
       const stats = await reportReadDeadline(()=>this._loadPlayerSelection(context, selection),30000);
       const intelligence = await reportReadDeadline(()=>this._loadReportIntelligence(context, selection, stats, true),30000);
-      if (!this._isCurrentPlayerSelection(selection, context)
+      const scoutingResult=scoutingFormat(format)?await this._renderScoutingSelection(context,selection,stats,intelligence,true):null;
+      const scoutingHtml=scoutingResult?.html??null;
+      if ((scoutingResult&&!scoutingResult.stillAllowed())||format!==this._playerReportFormat||!this._isCurrentPlayerSelection(selection, context)
         || normalizeId(this.selectedPlayerId) !== selected
         || !this._canExportPlayers(this._reportContext(), selection.players)) {
         throw new Error("El jugador, la temporada o los permisos han cambiado durante la exportación.");
@@ -231,14 +281,14 @@ export class ReportsViewV50 extends ReportsView {
       this._playerReportIntelligence = intelligence;
       this._playerReportRawStats = stats;
       this._playerReportRawScope = selection;
-      const report = selection.players.map((player, i) => `<section style="${i ? "break-before:page;page-break-before:always;" : ""}break-inside:auto">
+      const report = scoutingHtml??selection.players.map((player, i) => `<section style="${i ? "break-before:page;page-break-before:always;" : ""}break-inside:auto">
         ${this._playerReportFormat === "short" ? `<h2>${escapeHtml(`#${player.jersey ?? player.number ?? "–"} ${[player.first_name ?? player.firstName, player.last_name ?? player.lastName].filter(Boolean).join(" ") || player.name || "Jugador"}`)}</h2>${renderPlayerCompleteBoxScore({player,games:selection.games,stats})}${renderPlayerReportIntelligence(intelligence.get(normalizeId(player.id)))}` : this._renderSinglePlayerCard(player, selection.games)}
       </section>`).join("");
       const team = DataStore.getTeamById?.(context.teamId);
       const season = DataStore.getActiveSeasonDisplayName?.(context.teamId) || "Temporada";
       const scopeLabel = selection.games.length === 1 ? `${selection.games[0].date || "Sin fecha"} · ${selection.games[0].opponent || "Rival"}` : `${selection.games.length} partidos seleccionados`;
       const name = selection.players.length === 1 ? selection.players[0].first_name || selection.players[0].name || "Jugador" : "Plantilla";
-      const html = `<style>@media print{@page{size:A4 landscape;margin:9mm}.iq-player-boxscore{font-size:8px!important}.iq-player-boxscore td,.iq-player-boxscore th{padding:2px 3px!important}.iq-player-detail{break-inside:auto!important}}</style>
+      const html = scoutingHtml??`<style>@media print{@page{size:A4 landscape;margin:9mm}.iq-player-boxscore{font-size:8px!important}.iq-player-boxscore td,.iq-player-boxscore th{padding:2px 3px!important}.iq-player-detail{break-inside:auto!important}}</style>
         <header style="padding:12px;border-bottom:2px solid #1e3a8a;margin-bottom:14px"><h1>Informe individual completo · ${selection.players.length === 1 ? "Jugador" : "Plantilla"}</h1><p>${String(team?.name || "Equipo").replace(/[&<>"']/g, "")} · ${String(season).replace(/[&<>"']/g, "")} · ${escapeHtml(scopeLabel)}</p></header>${report}`;
       const decision = this.reportAccessPolicy.authorizeExport(ReportType.PLAYER_STATS, {
         ...context,
@@ -246,8 +296,8 @@ export class ReportsViewV50 extends ReportsView {
         playerTeamId: selection.players[0].team_id || selection.players[0].teamId || context.teamId
       });
       if(!decision.allowed) throw Error("No tienes permiso de exportación.");
-      showPreparedReport({title:`IQBasket_Jugador_${safeTitle(name)}_${safeTitle(selection.games.length === 1 ? scopeLabel : season)}`,html,host:button,
-        authorize:()=>this._isCurrentPlayerSelection(selection,context)&&this._canExportPlayers(this._reportContext(),selection.players)
+      showPreparedReport({title:`IQBasket_${scoutingFormat(format)?"Scouting":"Jugador"}_${safeTitle(name)}_${safeTitle(selection.games.length === 1 ? scopeLabel : season)}`,html,host:button,
+        authorize:()=> (!scoutingResult||scoutingResult.stillAllowed())&&format===this._playerReportFormat&&this._isCurrentPlayerSelection(selection,context)&&this._canExportPlayers(this._reportContext(),selection.players)
           ?this.reportAccessPolicy.authorizeExport(ReportType.PLAYER_STATS,{...this._reportContext(),playerId:selection.players[0].id,playerTeamId:selection.players[0].team_id||selection.players[0].teamId||context.teamId}):null});
       status.textContent="Informe completo. Revisa la vista previa y pulsa Imprimir / Guardar PDF.";
     } catch (error) {
@@ -375,16 +425,38 @@ export class ReportsViewV50 extends ReportsView {
         format.id="iq-player-report-format";
         format.setAttribute("aria-label","Extensión del informe de jugadores");
         format.style.cssText="min-height:44px;border:1px solid #cbd5e1;border-radius:9px;padding:8px";
-        for(const [value,text] of [["complete","Completo · gráficos, mapa y estadísticas"],["short","Breve · actas y estadísticas esenciales"]]){
+        for(const [value,text] of [["complete","Completo · gráficos, mapa y estadísticas"],["short","Breve · actas y estadísticas esenciales"],["scouting","Scouting profesional · ejecutivo"],["scouting-detailed","Scouting profesional · ampliado"]]){
           const option=document.createElement("option");option.value=value;option.textContent=text;format.append(option);
         }
         format.value=this._playerReportFormat;
-        format.addEventListener("change",()=>{this._playerReportFormat=format.value;});
+        format.addEventListener("change",()=>{
+          const wasScouting=scoutingFormat(this._playerReportFormat);
+          this._playerReportFormat=format.value;
+          // The selected player remains explicit in the visible selector.
+          if(scoutingFormat(format.value)&&this.selectedPlayerId==="all"){
+            const p=this._authorizedPlayers()[0];if(p)this.selectedPlayerId=normalizeId(p.id);
+          }
+          if(wasScouting||scoutingFormat(format.value))void this.render(containerId);
+        });
         formatLabel.append(format);toolbar.append(formatLabel);
+        if(scoutingFormat(this._playerReportFormat)){
+          const dates=document.createElement("form");
+          dates.style.cssText="display:flex;flex-wrap:wrap;gap:6px;align-items:end;max-width:100%";
+          dates.setAttribute("aria-label","Periodo personalizado de scouting");
+          for(const [key,label] of [["fromDate","Desde"],["toDate","Hasta"]]){
+            const l=document.createElement("label"),input=document.createElement("input");
+            l.textContent=label;l.style.cssText="display:grid;gap:3px;font-size:12px";
+            input.type="date";input.name=key;input.value=this._scoutingDates[key];input.style.cssText="max-width:100%;min-height:44px";
+            l.append(input);dates.append(l);
+          }
+          const apply=document.createElement("button");apply.type="submit";apply.textContent="Aplicar periodo";apply.style.cssText="min-height:44px;cursor:pointer";
+          dates.append(apply);dates.addEventListener("submit",e=>{e.preventDefault();this._scoutingDates={fromDate:dates.elements.fromDate.value,toDate:dates.elements.toDate.value};void this.render(containerId);});
+          toolbar.append(dates);
+        }
         const button = document.createElement("button");
         button.type = "button";
         button.id = "btn-export-complete-players";
-        button.textContent = "📥 Exportar jugadores seleccionados (PDF)";
+        button.textContent = scoutingFormat(this._playerReportFormat) ? "Vista previa / PDF de scouting" : "📥 Exportar jugadores seleccionados (PDF)";
         button.style.cssText = "padding:10px 14px;border-radius:8px;border:1px solid #15803d;background:#15803d;color:#fff;font-size:12px;font-weight:800;min-height:44px;max-width:100%;white-space:normal;cursor:pointer";
         button.disabled = true;
         button.title = "Acta individual por partido, T2/T3/TC/TL, rebotes, acciones, porcentajes, radar y mapa de tiro. Imprimir → Guardar como PDF.";

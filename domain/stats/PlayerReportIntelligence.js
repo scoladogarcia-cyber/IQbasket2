@@ -94,6 +94,8 @@ export function buildPlayerReportIntelligence({player, games=[], stats=[], peerI
     return {code:metric.code,label:metric.label,higher:metric.higher,priority:priorities.has(metric.code),
       value:round(own),eligible:Boolean(valid),mean:round(avg),median:round(mid),sampleSize:ready?(enough?peers.length:reference.n):null,
       difference:ready?round(own-avg):null,
+      percentile:enough?summary.percentile:null,
+      peerBand:privateReady?(own<reference.q25?"BELOW":own>reference.q75?"ABOVE":"CENTRAL"):null,
       interpretation:!ready?"insufficient":favorable>=.75&&own!==mid?"strength":favorable<=.25&&own!==mid?"opportunity":"similar",
       national:external[0],federation:external[1]};
   });

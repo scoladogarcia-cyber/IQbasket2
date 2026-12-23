@@ -10,6 +10,8 @@ on:
       - 'services/ReportExporter.js'
       - 'services/reports/**'
       - 'tests/report-dashboard-v98*'
+      - 'tests/scouting-report-v100*'
+      - 'domain/stats/ScoutingReport.js'
       - '.github/workflows/report-dashboard-v98-browser.yml'
   pull_request:
     paths:
@@ -17,6 +19,8 @@ on:
       - 'views/reports/**'
       - 'views/commercial/**'
       - 'tests/report-dashboard-v98*'
+      - 'tests/scouting-report-v100*'
+      - 'domain/stats/ScoutingReport.js'
 permissions:
   contents: read
 jobs:
@@ -37,6 +41,10 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright-core@1.55.0
       - run: npx playwright-core install --with-deps ${{ matrix.browser }}
       - run: node tests/report-dashboard-v98.mjs
+      - run: node tests/scouting-report-v100.mjs
       - run: node tests/report-dashboard-v98-browser.mjs
+        env:
+          IQ_BROWSER_ENGINE: ${{ matrix.browser }}
+      - run: node tests/scouting-report-v100-browser.mjs
         env:
           IQ_BROWSER_ENGINE: ${{ matrix.browser }}

@@ -162,7 +162,7 @@ export async function renderPackageHome(container,route,auth,context={}){
   if(data?.history&&!error){
    const pid=String(data.player?.player_id??data.player?.id??"");
    if(!progressStates.has(pid))progressStates.set(pid,{});
-   mountIndividualProgress(container.querySelector("[data-individual-progress]"),data.history,{locale,field:state.field,state:progressStates.get(pid),profile:id,client:service.client,player:data.player});
+   mountIndividualProgress(container.querySelector("[data-individual-progress]"),data.history,{locale,field:state.field,state:progressStates.get(pid),profile:id,client:service.client,player:data.player,auth});
   }
   container.querySelector("[data-essential-advanced]")?.addEventListener("toggle",e=>{advancedOpen=e.currentTarget.open;});
   container.querySelector(".iq-pd-athletes")?.addEventListener("toggle",event=>{familyMenuOpen=event.currentTarget.open;});

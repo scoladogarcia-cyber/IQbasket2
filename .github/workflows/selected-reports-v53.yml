@@ -36,5 +36,6 @@ jobs:
           node tests/player-report-layout-v52.mjs
           node tests/player-report-intelligence-v97.mjs
           node tests/report-dashboard-v98.mjs
+          node tests/scouting-report-v100.mjs
       - name: Build app
         run: npm run build
