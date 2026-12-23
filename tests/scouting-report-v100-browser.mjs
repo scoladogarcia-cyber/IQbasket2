@@ -38,13 +38,18 @@ try{
   await page.locator("#view .iq-scout").waitFor();
   assert.equal(await page.locator("#view .iq-scout-page").count(),2);
   assert.doesNotMatch(await page.locator("#view").innerText(),/No divulgar/);
-  assert.equal(await page.evaluate(w=>document.documentElement.scrollWidth<=w+1&&Math.abs(visualViewport.width-w)<=2,width),true,`No viewport zoom at ${width}px`);
+  const dimensions=await page.evaluate(w=>({
+    scroll:document.documentElement.scrollWidth,visual:visualViewport.width,
+    overflow:[...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>w+1&&!el.closest(".iq-scout-scroll,.iq-intel-table")).slice(0,12).map(el=>[el.tagName,el.className?.baseVal??el.className,Math.round(el.getBoundingClientRect().right)])
+  }),width);
+  assert.ok(dimensions.scroll<=width+1&&Math.abs(dimensions.visual-width)<=2,`No viewport zoom at ${width}px: ${JSON.stringify(dimensions)}`);
   await page.locator("#generate").click();
   await page.frameLocator("dialog iframe").getByRole("heading",{name:"Detalle y trazabilidad"}).waitFor();
   const [popup]=await Promise.all([context.waitForEvent("page"),page.getByRole("button",{name:"Abrir PDF / imprimir"}).click()]);
   await popup.getByRole("heading",{name:"Perfil de juego y evolución"}).waitFor();
   assert.match(popup.url(),/^blob:/);
-  assert.equal(await popup.evaluate(w=>document.documentElement.scrollWidth<=w+1,width),true);
+  const paper=await popup.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,visual:visualViewport.width}));
+  assert.ok(paper.scroll<=paper.viewport+1,`PDF page must not overflow its actual viewport: ${JSON.stringify(paper)}`);
   if(engine===chromium&&width===1100&&process.env.IQ_SCOUT_PDF){
     // Use real print CSS; save a local synthetic diagnostic only, never production data.
     await popup.pdf({path:process.env.IQ_SCOUT_PDF,preferCSSPageSize:true,printBackground:true});
