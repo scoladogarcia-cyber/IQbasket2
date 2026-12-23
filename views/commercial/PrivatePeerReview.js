@@ -20,7 +20,7 @@ export function mountPrivatePeerReview(root,{client,history,player,mode,seasonId
  // Printing uses the same report RBAC; only actual self/family roles use this entry.
  const actualPrivate=["JUGADOR","FAMILIA_TUTOR"].includes(auth?.getAuthenticatedRole?.());
  const copy=copyFor(locale),option=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`;
- root.innerHTML=intelligenceStyles+`<section class="iq-intel iq-intel-card" style="min-width:0;grid-template-columns:minmax(0,1fr);box-sizing:border-box"><h2>Comparativa con compañeros</h2><p>El equipo solo se representa por medias y cuartiles anónimos. Selecciona una temporada de equipo o un partido. No se muestran nombres, dorsales ni valores individuales.</p>
+ root.innerHTML=intelligenceStyles+`<section class="iq-intel iq-intel-card" style="min-width:0;grid-template-columns:minmax(0,1fr);box-sizing:border-box;width:100%;overflow-x:clip;overflow-wrap:anywhere;contain:inline-size"><h2>Comparativa con compañeros</h2><p>El equipo solo se representa por medias y cuartiles anónimos. Selecciona una temporada de equipo o un partido. No se muestran nombres, dorsales ni valores individuales.</p>
  <form style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px">
  <label>Equipo y temporada<select name="context">${allowed.map(s=>option(s.team_season_id,s.team_name+" · "+s.season_name)).join("")}</select></label>
  <label>Partido<select name="game"></select></label><label>Indicador<select name="metric">${BENCHMARK_METRICS.map(m=>option(m.code,copy[m.code])).join("")}</select></label>

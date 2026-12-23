@@ -36,11 +36,12 @@ try{
     mountPrivatePeerReview(document.querySelector("#private"),{auth,client,history,player,mode:"FAMILIES"});
   },{executive,detailed,history,player,peers});
   await page.locator("#view .iq-scout").waitFor();
+  await page.locator("#private .iq-ri").waitFor();
   assert.equal(await page.locator("#view .iq-scout-page").count(),2);
   assert.doesNotMatch(await page.locator("#view").innerText(),/No divulgar/);
   const dimensions=await page.evaluate(w=>({
     scroll:document.documentElement.scrollWidth,visual:visualViewport.width,
-    overflow:[...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>w+1&&!el.closest(".iq-scout-scroll,.iq-intel-table")).slice(0,12).map(el=>[el.tagName,el.className?.baseVal??el.className,Math.round(el.getBoundingClientRect().right)])
+    overflow:[...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>w+1&&!el.closest(".iq-scout-scroll,.iq-intel-table,.iq-ri-scroll")).slice(0,12).map(el=>[el.tagName,el.className?.baseVal??el.className,Math.round(el.getBoundingClientRect().right)])
   }),width);
   assert.ok(dimensions.scroll<=width+1&&Math.abs(dimensions.visual-width)<=2,`No viewport zoom at ${width}px: ${JSON.stringify(dimensions)}`);
   await page.locator("#generate").click();
