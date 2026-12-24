@@ -31,6 +31,7 @@ jobs:
       - run: node --check views/AdvancedStatsView.js
       - run: node --check views/SeasonDashboardView.js
       - run: node tests/stats-v81-canonical.mjs
+      - run: node tests/stat-coherence-v102.mjs
       - run: node tests/player-complete-report-v51.mjs
       - run: node tests/selected-reports-v53.mjs
       - run: node tests/boxscore-final-acta-freshness-v47.mjs

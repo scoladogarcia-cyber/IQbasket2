@@ -46,7 +46,7 @@ export function renderTeamDecision(data,locale='es'){
 }
 export function renderIndividualDecision(result,locale='es',options={}){
  const c=copy(locale),m=individualDecisionModel(result,options),f=v=>format(locale,v);
- return wrap(card(c.individual,`<small>${esc(c.avg)} · ${esc(c.game)}: ${esc(f(m.games))}</small><div class="dv-grid">${m.metrics.map(r=>tile(c[r.key],r.value,locale,`<small>${esc(c.known)}: ${r.known}/${r.n}</small>${r.known?lineChart(r.series,['value'],[c[r.key]],locale,{mini:true}):''}`)).join('')}</div>`)+trendPanel(m.trend,locale,'individual'),'individual');
+ return wrap(card(c.individual,`<small>${esc(c.avg)} · ${esc(c.game)}: ${esc(f(m.games))}</small><div class="dv-grid">${m.metrics.map(r=>tile(c[r.key],r.value,locale,`<small>${esc(c.known)}: ${r.known}/${r.n}</small>${r.series.length?`<small>${esc(c.game)} · ${esc(r.series.at(-1).date)}: <strong>${esc(f(r.series.at(-1).value))}</strong></small>`:""}${r.known?lineChart(r.series,['value'],[c[r.key]],locale,{mini:true}):''}`)).join('')}</div>`)+trendPanel(m.trend,locale,'individual'),'individual');
 }
 export function renderActivityDecision(id,data,locale='es',metricLabel='',labels={}){
  const c=copy(locale),m=activityDecisionModel(id,data),f=v=>format(locale,v);

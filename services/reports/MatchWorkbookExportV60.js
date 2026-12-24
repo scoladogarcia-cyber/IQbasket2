@@ -4,6 +4,7 @@
  * same fresh authorized reports used by the UI/PDF. No synthetic rows.
  */
 
+import { BoxScoreCalculator } from "../../domain/stats/BoxScoreCalculator.js";
 import { createXlsxWorkbook } from "./SimpleXlsxWorkbook.js";
 import {
   canonicalGameEventAction,
@@ -52,7 +53,7 @@ function teamTotals(stats=[]) {
         field==="off_reb"?["rebounds_offensive"]:
         field==="def_reb"?["rebounds_defensive"]:
         field==="fouls_drawn"?["fouls_received"]:[];
-      out[field]+=statsValue(row,field,...aliases);
+      out[field]+=field==="evaluation"?BoxScoreCalculator.calculatePlayerBoxScore(row).pir:statsValue(row,field,...aliases);
     }
   }
   return out;
@@ -91,7 +92,7 @@ export function buildActaRows(reports=[]) {
     const team=report.teamStats||{};
     const regulation=num(game.periods_count)||4;
     const efg=(totals.fg2_attempted+totals.fg3_attempted)>0
-      ? (optional(team.efg) ?? Number((100*(totals.fg2_made+1.5*totals.fg3_made)/(totals.fg2_attempted+totals.fg3_attempted)).toFixed(1)))
+      ? Number((100*(totals.fg2_made+1.5*totals.fg3_made)/(totals.fg2_attempted+totals.fg3_attempted)).toFixed(1))
       : null;
     return [
       id(game.id),game.date||"",game.opponent||"Rival",game.play_state||game.status||"",
@@ -120,6 +121,7 @@ export function buildBoxScoreRows(reports=[]) {
     const game=report.game||{};
     const players=new Map((report.players||[]).map(player=>[id(player.id),player]));
     for(const stat of report.stats||[]){
+      const box=BoxScoreCalculator.calculatePlayerBoxScore(stat);
       const pid=id(stat.player_id??stat.playerId);
       const player=players.get(pid)||{};
       const fg2m=statsValue(stat,"fg2_made"),fg2a=statsValue(stat,"fg2_attempted");
@@ -136,9 +138,9 @@ export function buildBoxScoreRows(reports=[]) {
         statsValue(stat,"blocks_made","blocks"),statsValue(stat,"blocks_received"),
         statsValue(stat,"turnovers"),statsValue(stat,"fouls_committed"),
         statsValue(stat,"fouls_drawn","fouls_received"),statsValue(stat,"plus_minus"),
-        statsValue(stat,"evaluation"),optional(stat.game_score),
-        (fg2a+fg3a)>0?optional(stat.efg_pct):null,
-        (fg2a+fg3a+fta)>0?optional(stat.true_shooting_pct):null,
+        box.pir,optional(stat.game_score),
+        box.eFG,
+        box.tsPct,
         optional(stat.offensive_rating),optional(stat.defensive_rating),
         optional(stat.usage_pct),statsValue(stat,"fg_rim_made"),statsValue(stat,"fg_rim_attempted"),
         statsValue(stat,"fg_mid_made"),statsValue(stat,"fg_mid_attempted"),

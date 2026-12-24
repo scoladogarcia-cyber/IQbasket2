@@ -79,7 +79,7 @@ assert.equal(box.length,3);
 assert.equal(box[1][box[0].indexOf("jugador")],"Víctor Colado");
 assert.equal(box[1][box[0].indexOf("REB_T")],3);
 assert.equal(box[1][box[0].indexOf("T2_%")],50);
-assert.equal(box[1][box[0].indexOf("TS_%")],41.2);
+assert.equal(box[1][box[0].indexOf("TS_%")],38.7);
 
 const plays=buildEventRows([report]);
 assert.equal(plays.length,4);
