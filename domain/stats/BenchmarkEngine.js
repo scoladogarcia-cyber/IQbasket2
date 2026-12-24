@@ -1,6 +1,7 @@
 /** Objective basketball benchmarking. Missing observations are never zero-filled.
  * Calculations use totals (not averages of percentages) and one observation per game.
  */
+import {ratePer40} from "./ValuationRates.js";
 import { valuation } from "../commercial/PackageDashboardMetrics.js";
 
 export const BENCHMARK_METRICS=Object.freeze([
@@ -23,7 +24,6 @@ const read=(r,...keys)=>nonnegative(keys.map(k=>r[k]).find(v=>v!==null&&v!==unde
 const sum=vs=>vs.every(Number.isFinite)?vs.reduce((a,b)=>a+b,0):null;
 const round=(v,d=1)=>Number.isFinite(v)?Math.round(v*10**d)/10**d:null;
 const ratio=(a,b,k)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?a/b*k:null;
-export const ratePer40=(total,minutes)=>ratio(total,minutes,40);
 const gameId=r=>String(r.game_id??r.gameId??"");
 const evidence=r=>["points","fg2_attempted","fg3_attempted","ft_attempted","off_reb","def_reb","rebounds_offensive","rebounds_defensive","assists","steals","blocks_made","blocks","blocks_received","turnovers","fouls_committed","fouls_drawn"].some(k=>read(r,k)>0);
 /** Keep uncertain participation so a contradiction cannot improve a percentile. */

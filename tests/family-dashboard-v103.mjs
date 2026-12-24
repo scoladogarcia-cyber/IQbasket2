@@ -1,4 +1,10 @@
 import assert from "node:assert/strict";
+import {ratePer40} from "../domain/stats/ValuationRates.js";
+assert.equal(ratePer40(117,198),117*40/198);
+assert.equal(ratePer40(179,245).toFixed(1),"29.2");
+assert.equal(ratePer40(167,257).toFixed(1),"26.0");
+assert.equal(ratePer40(-2,10),-8);
+assert.equal(ratePer40(0,0),null);
 import {familyDashboardModel} from "../domain/commercial/FamilyDashboardV103.js";
 import {renderFamilyHero,renderFamilyGuide,renderFamilyHalves,renderFamilyReport,familyReportPermission} from "../views/commercial/FamilyDashboardV103View.js";
 import {familyCopy,familyMetricExplanation} from "../locales/familyDashboardV103.js";

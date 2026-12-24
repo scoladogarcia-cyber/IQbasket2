@@ -58,7 +58,7 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   const accumulated=progressSeries(first,state.metric,true),raw=state.metric==="training"?first.training:first.rows;
   const latest=raw.at(-1),latestLabel=state.metric==="training"?copy.latestSession:copy.latestGame;
   const stats=["minutes","points","rebounds","assists","pir","efficiency","training"];
-  const family=profile==="FAMILIES",fc=familyCopy(locale);
+  const family=profile==="FAMILIES",fc=familyCopy(locale),familyOptions=family?{copy:fc,explain:key=>familyMetricExplanation(key,locale)}:false;
   const selection={seasonId:state.seasonId,teamSeasonId:state.teamSeasonId,from:state.from,to:state.to};
   const fm=family?familyDashboardModel(snapshot,selection):null;
   const explanation=family?`<p class="iq-pd-note">${esc(fc.detailIntro)}</p><p class="iq-pd-note">${esc(familyMetricExplanation(state.metric,locale))}</p>`:"";
@@ -73,7 +73,7 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   root.innerHTML=css+(family?familyStyles:"")+`<section class="iq-progress"><div class="iq-pd-card"><h2>${t("title")}</h2><p class="iq-pd-note">${t("scope")}</p><form class="iq-pd-filters" data-progress-form><label>${t("season")}<select name="seasonId">${options(state.seasonId,[["",copy.all],...seasons.map(s=>[s.id,s.name])])}</select></label><label>${t("team")}<select name="teamSeasonId">${options(state.teamSeasonId,[["",copy.allTeams],...contexts().map(s=>[s.team_season_id,s.team_name+(state.seasonId?"":" · "+s.season_name)])])}</select></label><label>${t("compare")}<select name="compareId" ${!state.seasonId?"disabled":""}>${options(state.compareId,[["",copy.none],...seasons.filter(s=>s.id!==state.seasonId).map(s=>[s.id,s.name])])}</select></label><label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${renderPeriodPresetsV95(locale,state.from,state.to,Boolean(comparable))}<button type="submit">${t("apply")}</button></form>${error?`<p role="alert">${esc(error)}</p>`:""}<p class="iq-pd-note">${esc(a.selected.flatMap(s=>s.teams).filter((v,i,x)=>x.indexOf(v)===i).join(" · "))}</p></div>
 
   ${coverage}
-  ${family?`<div class="iq-family103">${renderFamilyHero(fm,player,locale)}${renderIndividualDecision(a,locale,{field,family:true})}${renderFamilyGuide(fm,locale)}${renderFamilyNav(locale,!!client&&familyReportPermission(auth,player).allowed())}</div>
+  ${family?`<div class="iq-family103">${renderFamilyHero(fm,player,locale)}${renderIndividualDecision(a,locale,{field,family:familyOptions})}${renderFamilyGuide(fm,locale)}${renderFamilyNav(locale,!!client&&familyReportPermission(auth,player).allowed())}</div>
   ${familyScreen("peer",fc.peer,`<p>${esc(fc.peerIntro)}</p><div data-private-peer-review></div>`,locale)}
   ${familyScreen("halves",fc.halves,renderFamilyHalves(fm,locale),locale)}
   ${familyScreen("details",fc.details,detailed,locale)}`:`  <h2>${t("totals")} · ${esc(name(state.seasonId))}</h2>${renderEssentialDashboard(essentialIndividual(a),{locale,label:k=>copy[k]||k,format:(v,s)=>v===null?copy.noData:new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(v)+s})}
@@ -93,7 +93,7 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   const scopes=snapshot.seasons.filter(s=>(!state.seasonId||s.season_id===state.seasonId)&&(!state.teamSeasonId||s.team_season_id===state.teamSeasonId));
   if(scopes.length&&scopes.every(s=>s.game_access===true)){
    const ids=new Set(scopes.map(s=>s.team_season_id));
-   try{mountPersonalIntelligence(intelligenceRoot,snapshot.games.filter(g=>ids.has(g.team_season_id)&&inPeriod(g,state.from,state.to)),locale,{family});}catch{intelligenceRoot.textContent=copy.noData;}
+   try{mountPersonalIntelligence(intelligenceRoot,snapshot.games.filter(g=>ids.has(g.team_season_id)&&inPeriod(g,state.from,state.to)),locale,{family:familyOptions});}catch{intelligenceRoot.textContent=copy.noData;}
   }
 
   root.querySelector('[data-family-screen="details"]')?.addEventListener("close",()=>{state.familyDetailOpen=false;});

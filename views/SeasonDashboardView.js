@@ -6,7 +6,7 @@
 
 import { getPlayerValuation, renderPlayerValuationToggle, setPlayerValuation } from "./PlayerValuationPreference.js";
 import { StatsEngine } from "../engine/StatsEngine.js";
-import { ratePer40 } from "../domain/stats/BenchmarkEngine.js";
+import { ratePer40 } from "../domain/stats/ValuationRates.js";
 import { BoxScoreCalculator } from "../domain/stats/BoxScoreCalculator.js";
 import { selectScopedPlayerStatsV81 } from "../domain/stats/StatScopeV81.js";
 import { StatsAggregator } from "../domain/stats/StatsAggregator.js";

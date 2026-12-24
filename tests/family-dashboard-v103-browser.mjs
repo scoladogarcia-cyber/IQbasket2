@@ -41,7 +41,8 @@ try{
   assert.match(await page.locator('[data-family-screen="details"]').innerText(),/Balones recuperados/);
   await page.locator('[data-personal-intel-metric]').selectOption("PIR_PER40");
   assert.match(await page.locator('[data-private-intelligence]').innerText(),/40/);
-  assert.equal(await page.locator('[data-family-screen="details"]').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,"detail overflow "+width);
+  const geometry=await page.locator('[data-family-screen="details"]').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth,overflow:[...e.querySelectorAll("*")].filter(x=>x.getBoundingClientRect().right>e.getBoundingClientRect().right+1&&x.getBoundingClientRect().width>0&&!x.closest(".iq-progress-table,.iq-intel-table,.iq-ri-scroll")).slice(0,8).map(x=>[x.tagName,x.className?.baseVal??x.className,Math.round(x.getBoundingClientRect().width)])}));
+  assert.ok(geometry.scroll<=geometry.width+1,"detail overflow "+width+" "+JSON.stringify(geometry));
   await page.locator('[data-family-screen="details"] [data-family-close]').click();
   await page.locator("[data-family-export]").click();
   await page.frameLocator('dialog[open] iframe').getByRole("heading",{name:"Informe familiar de evolución"}).waitFor();
