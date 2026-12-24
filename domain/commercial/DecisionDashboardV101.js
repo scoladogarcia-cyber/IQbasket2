@@ -42,7 +42,14 @@ export function teamDecisionModel(data) {
 /** Per-game raw historical metrics from the authorized individual projection. */
 export function individualDecisionModel(result,{field='pir',contextCount}={}) {
   const metrics=['minutes','points','rebounds','assists',field==='efficiency'?'efficiency':'pir'];
-  const rows=list(result?.rows), single=result?.selected?.length===1&&result.selected[0]?.teams?.length===1&&(contextCount===undefined||contextCount===1);
+  const rows=list(result?.rows);
+  // Roster/training-only contexts are not match evidence. Use the actual
+  // authorized team-season IDs on participating records, not team names.
+  const realContexts=new Set(rows.map(r=>r.teamSeasonId).filter(Boolean));
+  const hasContextIds=rows.length>0&&rows.every(r=>r.teamSeasonId&&r.seasonId);
+  const single=hasContextIds
+    ? realContexts.size===1&&new Set(rows.map(r=>r.seasonId)).size===1
+    : result?.selected?.length===1&&result.selected[0]?.teams?.length===1&&(contextCount===undefined||contextCount===1);
   const valid=ordered(rows);
   const trend=single&&valid.length===rows.length&&observed(result.games)!==null?metrics.flatMap(key=>{
     const c=compareWindows(valid,key,{signed:key==='pir'||key==='efficiency'});return c?[{key,...c}]:[];

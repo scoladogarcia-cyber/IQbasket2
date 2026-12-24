@@ -30,13 +30,13 @@ function lineChart(rows,keys,labels,locale,{mini=false}={}){
  const dates=mini?'':`<text x="${left}" y="174" font-size="11" fill="currentColor">${esc(visible[0].date?.slice(5))}</text>${visible.length>1?`<text x="${right}" y="174" font-size="11" fill="currentColor" text-anchor="end">${esc(visible.at(-1).date?.slice(5))}</text>`:''}`;
  return `<figure><svg class="${mini?'dv-mini':'dv-chart'}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(labels.join(' / '))}">${ticks}${shapes}${dates}</svg>${mini?'':`<figcaption class="dv-legend">${labels.map((l,i)=>`<span><i style="background:${colors[i]}"></i>${esc(l)}</span>`).join('')}</figcaption>${rows.length>12?`<small>${esc(c.last12)}</small>`:''}`}</figure>`;
 }
-function trendPanel(trends,locale,kind){
+function trendPanel(trends,locale,kind,options={}){
  const c=copy(locale),f=v=>format(locale,v),label=k=>c[({value:'scored',other:'against'})[k]||k]||k;
- if(!trends.length)return card(c.trend,`<p>${esc(c.trendUnavailable)}</p>`);
+ if(!trends.length)return card(c.trend,`<p>${esc(options.family?(options.multiple?options.family.copy.chooseTeam:options.family.copy.noTrend):c.trendUnavailable)}</p>`);
  return card(c.trend,`<p>${esc(c.trendNote)} · ${esc(trends[0].first)} – ${esc(trends[0].last)}</p>${trends.map(r=>{
   const max=Math.max(1,Math.abs(r.before),Math.abs(r.after));
   return `<div class="dv-change"><div class="dv-row"><strong>${esc(label(r.key))}</strong><span class="dv-pill">${esc(c.change)}: ${r.change>0?'+':''}${esc(f(r.change))}</span></div><div class="dv-compare"><div><small>${esc(c.earlier)}: <strong>${esc(f(r.before))}</strong></small>${r.before<0?'':bar(100*r.before/max,'tie')}</div><div><small>${esc(c.recent)}: <strong>${esc(f(r.after))}</strong></small>${r.after<0?'':bar(100*r.after/max)}</div></div></div>`;
- }).join('')}<div class="dv-note"><strong>${esc(c.review)}</strong><p>${esc(kind==='team'?c.teamReview:c.individualReview)}</p></div>`);
+ }).join('')}<div class="dv-note"><strong>${esc(c.review)}</strong><p>${esc(kind==='team'?c.teamReview:options.family?options.family.copy.caveat:c.individualReview)}</p></div>`);
 }
 export function renderTeamDecision(data,locale='es'){
  const c=copy(locale),m=teamDecisionModel(data),f=v=>format(locale,v);
@@ -46,7 +46,8 @@ export function renderTeamDecision(data,locale='es'){
 }
 export function renderIndividualDecision(result,locale='es',options={}){
  const c=copy(locale),m=individualDecisionModel(result,options),f=v=>format(locale,v);
- return wrap(card(c.individual,`<small>${esc(c.avg)} · ${esc(c.game)}: ${esc(f(m.games))}</small><div class="dv-grid">${m.metrics.map(r=>tile(c[r.key],r.value,locale,`<small>${esc(c.known)}: ${r.known}/${r.n}</small>${r.series.length?`<small>${esc(c.game)} · ${esc(r.series.at(-1).date)}: <strong>${esc(f(r.series.at(-1).value))}</strong></small>`:""}${r.known?lineChart(r.series,['value'],[c[r.key]],locale,{mini:true}):''}`)).join('')}</div>`)+trendPanel(m.trend,locale,'individual'),'individual');
+ const contexts=new Set((result.rows||[]).map(r=>r.teamSeasonId).filter(Boolean));
+ return wrap(card(c.individual,`<small>${esc(c.avg)} · ${esc(c.game)}: ${esc(f(m.games))}</small><div class="dv-grid">${m.metrics.map(r=>tile(c[r.key],r.value,locale,`<small>${esc(c.known)}: ${r.known}/${r.n}</small>${r.series.length?`<small>${esc(c.game)} · ${esc(r.series.at(-1).date)}: <strong>${esc(f(r.series.at(-1).value))}</strong></small>`:""}${r.known?lineChart(r.series,['value'],[c[r.key]],locale,{mini:true}):''}${options.family?`<small>${esc(options.family.explain(r.key))}</small>`:''}`)).join('')}</div>`)+trendPanel(m.trend,locale,'individual',{family:options.family,multiple:contexts.size>1}),'individual');
 }
 export function renderActivityDecision(id,data,locale='es',metricLabel='',labels={}){
  const c=copy(locale),m=activityDecisionModel(id,data),f=v=>format(locale,v);

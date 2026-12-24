@@ -1,6 +1,7 @@
 /** Objective basketball benchmarking. Missing observations are never zero-filled.
  * Calculations use totals (not averages of percentages) and one observation per game.
  */
+import {ratePer40} from "./ValuationRates.js";
 import { valuation } from "../commercial/PackageDashboardMetrics.js";
 
 export const BENCHMARK_METRICS=Object.freeze([
@@ -55,7 +56,7 @@ export function aggregatePlayerStats(stats=[]){
     fg2m:total("fg2_made"),fg2a:total("fg2_attempted"),fg3m:total("fg3_made"),fg3a:total("fg3_attempted"),
     ftm:total("ft_made"),fta:total("ft_attempted")};
   const fieldShots=shots("fg2_made","fg2_attempted")&&shots("fg3_made","fg3_attempted");
-  const fga=sum([t.fg2a,t.fg3a]),per40=v=>ratio(v,t.minutes,40);
+  const fga=sum([t.fg2a,t.fg3a]),per40=v=>ratePer40(v,t.minutes);
   const efg=fieldShots?ratio(sum([t.fg2m,t.fg3m===null?null:1.5*t.fg3m]),fga,100):null;
   const tsa=sum([fga,t.fta===null?null:0.44*t.fta]);
   const ts=fieldShots&&shots("ft_made","ft_attempted")?ratio(t.points,tsa===null?null:2*tsa,100):null;
