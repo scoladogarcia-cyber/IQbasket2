@@ -23,6 +23,7 @@ const read=(r,...keys)=>nonnegative(keys.map(k=>r[k]).find(v=>v!==null&&v!==unde
 const sum=vs=>vs.every(Number.isFinite)?vs.reduce((a,b)=>a+b,0):null;
 const round=(v,d=1)=>Number.isFinite(v)?Math.round(v*10**d)/10**d:null;
 const ratio=(a,b,k)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?a/b*k:null;
+export const ratePer40=(total,minutes)=>ratio(total,minutes,40);
 const gameId=r=>String(r.game_id??r.gameId??"");
 const evidence=r=>["points","fg2_attempted","fg3_attempted","ft_attempted","off_reb","def_reb","rebounds_offensive","rebounds_defensive","assists","steals","blocks_made","blocks","blocks_received","turnovers","fouls_committed","fouls_drawn"].some(k=>read(r,k)>0);
 /** Keep uncertain participation so a contradiction cannot improve a percentile. */
@@ -55,7 +56,7 @@ export function aggregatePlayerStats(stats=[]){
     fg2m:total("fg2_made"),fg2a:total("fg2_attempted"),fg3m:total("fg3_made"),fg3a:total("fg3_attempted"),
     ftm:total("ft_made"),fta:total("ft_attempted")};
   const fieldShots=shots("fg2_made","fg2_attempted")&&shots("fg3_made","fg3_attempted");
-  const fga=sum([t.fg2a,t.fg3a]),per40=v=>ratio(v,t.minutes,40);
+  const fga=sum([t.fg2a,t.fg3a]),per40=v=>ratePer40(v,t.minutes);
   const efg=fieldShots?ratio(sum([t.fg2m,t.fg3m===null?null:1.5*t.fg3m]),fga,100):null;
   const tsa=sum([fga,t.fta===null?null:0.44*t.fta]);
   const ts=fieldShots&&shots("ft_made","ft_attempted")?ratio(t.points,tsa===null?null:2*tsa,100):null;

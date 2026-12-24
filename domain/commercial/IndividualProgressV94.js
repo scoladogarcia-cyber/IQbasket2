@@ -38,7 +38,7 @@ export function individualProgress(snapshot,{seasonId="",teamSeasonId="",from=""
  const trainingRows=unique(arr(snapshot.training).filter(filter),"training_session_id").sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.training_session_id).localeCompare(String(b.training_session_id)));
  const present=trainingRows.filter(r=>["PRESENT","PARTIAL"].includes(r.attendance_status));
  const known=trainingRows.filter(r=>["PRESENT","PARTIAL","ABSENT","EXCUSED"].includes(r.attendance_status));
- const rows=gameAccess?active.map(r=>({id:r.game_id,date:r.date,opponent:r.opponent??"",seasonId:r.season_id,...(unknownParticipation(r)?Object.fromEntries(PROGRESS_METRICS.filter(k=>k!=="training").map(k=>[k,null])):gameMetrics(r))})):[];
+ const rows=gameAccess?active.map(r=>({id:r.game_id,date:r.date,opponent:r.opponent??"",seasonId:r.season_id,teamSeasonId:r.team_season_id,...(unknownParticipation(r)?Object.fromEntries(PROGRESS_METRICS.filter(k=>k!=="training").map(k=>[k,null])):gameMetrics(r))})):[];
  const training=trainingAccess?present.map(r=>({id:r.training_session_id,date:r.date,seasonId:r.season_id,training:value(r,"minutes")})):[];
  const totals={},averages={};
  for(const key of PROGRESS_METRICS){const accessible=key==="training"?trainingAccess:gameAccess;const series=(key==="training"?training:rows).map(r=>r[key]);totals[key]=accessible?total(series):null;averages[key]=accessible?avg(series):null;}

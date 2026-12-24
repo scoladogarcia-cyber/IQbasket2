@@ -7,6 +7,8 @@ on:
       - 'views/SeasonDashboardView.js'
       - 'locales/decisionDashboardV101.js'
       - 'tests/decision-dashboard-v101*'
+      - 'tests/family-dashboard-v103*'
+      - 'locales/familyDashboardV103.js'
       - '.github/workflows/decision-dashboard-v101.yml'
   push:
     branches: [main]
@@ -16,6 +18,8 @@ on:
       - 'views/SeasonDashboardView.js'
       - 'locales/decisionDashboardV101.js'
       - 'tests/decision-dashboard-v101*'
+      - 'tests/family-dashboard-v103*'
+      - 'locales/familyDashboardV103.js'
       - '.github/workflows/decision-dashboard-v101.yml'
 permissions:
   contents: read
@@ -38,5 +42,8 @@ jobs:
       - run: npx playwright-core install --with-deps ${{ matrix.browser }}
       - run: node tests/decision-dashboard-v101.mjs
       - run: node tests/decision-dashboard-v101-browser.mjs
+        env:
+          IQ_BROWSER_ENGINE: ${{ matrix.browser }}
+      - run: node tests/family-dashboard-v103-browser.mjs
         env:
           IQ_BROWSER_ENGINE: ${{ matrix.browser }}

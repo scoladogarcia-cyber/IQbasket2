@@ -3,7 +3,7 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmt=v=>Number.isFinite(v)?v.toLocaleString("es-ES",{maximumFractionDigits:1}):"N/D";
 const delta=v=>Number.isFinite(v)?(v>0?"+":"")+fmt(v):"N/D";
 const reference=r=>r?fmt(r.mean)+" (n="+r.sampleSize+")":"N/D";
-export function renderPlayerReportIntelligence(report) {
+export function renderPlayerReportIntelligence(report,{includeTrend=true}={}) {
   if(!report) return "";
   const any=report.metrics.some(m=>m.mean!==null);
   const external=report.metrics.flatMap(m=>[m.national,m.federation]).filter(Boolean);
@@ -14,7 +14,7 @@ export function renderPlayerReportIntelligence(report) {
     return `<tr><th scope="row">${esc(m.label)}${m.priority?" <small>· rol</small>":""}</th><td>${fmt(m.value)}${!m.eligible&&m.value!==null?"*":""}${visual}</td><td>${fmt(m.mean)}</td><td>${fmt(m.median)}</td><td>${m.sampleSize??"N/D"}</td><td>${delta(m.difference)}</td><td>${reference(m.national)}</td><td>${reference(m.federation)}</td></tr>`;
   }).join("");
   const lists=(items,empty,action=false)=>items.length?"<ul>"+items.map(m=>`<li><strong>${esc(m.label)}</strong>: ${fmt(m.value)} frente a ${fmt(m.reference)} de media.${action?" "+esc(m.action):""}</li>`).join("")+"</ul>":"<p>"+empty+"</p>";
-  const trend=report.trend.length?`<h3>Evolución propia · primera mitad frente a segunda mitad</h3><div class="iq-ri-scroll iq-ri-trend"><table><thead><tr><th scope="col">Indicador</th><th scope="col">Inicial</th><th scope="col">Reciente</th><th scope="col">Variación</th></tr></thead><tbody>${report.trend.map(m=>`<tr><th scope="row">${esc(m.label)}</th><td>${fmt(m.early)}</td><td>${fmt(m.recent)}</td><td>${delta(m.change)}</td></tr>`).join("")}</tbody></table></div>`:"";
+  const trend=includeTrend&&report.trend.length?`<h3>Evolución propia · primera mitad frente a segunda mitad</h3><div class="iq-ri-scroll iq-ri-trend"><table><thead><tr><th scope="col">Indicador</th><th scope="col">Inicial</th><th scope="col">Reciente</th><th scope="col">Variación</th></tr></thead><tbody>${report.trend.map(m=>`<tr><th scope="row">${esc(m.label)}</th><td>${fmt(m.early)}</td><td>${fmt(m.recent)}</td><td>${delta(m.change)}</td></tr>`).join("")}</tbody></table></div>`:"";
   return `<section class="iq-ri" aria-label="Análisis individual comparativo">
     <h2>Análisis individual y desarrollo</h2>
     <p>${report.position?"Posición registrada: "+esc(report.position)+" · ":"Posición sin registrar · "}${report.secondaryPositions?.length?"Secundarias: "+esc(report.secondaryPositions.join(", "))+" · ":""}${report.finalizedGames}/${report.selectedGames} partidos cerrados con posible acta · ${fmt(report.played)} participaciones registradas · ${fmt(report.minutes)} min</p>

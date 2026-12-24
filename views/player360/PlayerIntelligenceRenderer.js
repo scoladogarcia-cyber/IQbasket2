@@ -1,4 +1,5 @@
 /** Shared accessible presentation. All calculations are provided by BenchmarkEngine. */
+import {familyCopy,familyMetricExplanation} from "../../locales/familyDashboardV103.js";
 import { BENCHMARK_METRICS, benchmarkParticipation, median, aggregatePlayerStats, eligible, buildSelfBenchmark } from "../../domain/stats/BenchmarkEngine.js";
 import { PLAYER_INTELLIGENCE_LOCALES } from "../../locales/playerIntelligence.js";
 export const escape=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
@@ -67,17 +68,17 @@ export function renderTeamIntelligence(d,locale,state={}){
 }
 /** Own history is already server-authorized by iq_v94_individual_progress.
  * No request to or joining with other player data. */
-export function mountPersonalIntelligence(root,rows,locale="es"){
+export function mountPersonalIntelligence(root,rows,locale="es",{family=false}={}){
  if(!root)return;
  const c=copyFor(locale), ordered=rows.filter(benchmarkParticipation).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.game_id).localeCompare(String(b.game_id)));
  const split=Math.floor(ordered.length/2),metrics=buildSelfBenchmark({earlyStats:ordered.slice(0,split),recentStats:ordered.slice(split)});
  const agg=aggregatePlayerStats(ordered),months=[...new Set(ordered.map(r=>String(r.date||"").slice(0,7)).filter(m=>/^\d{4}-\d{2}$/.test(m)))].sort();
  const aggregates=months.map(month=>aggregatePlayerStats(ordered.filter(r=>String(r.date||"").slice(0,7)<=month)));
- root.innerHTML=intelligenceStyles+`<section class="iq-intel iq-intel-card"><h3>${text(c.title)}</h3><p>${text(c.selfScope)}</p><div class="iq-intel-row"><span>${text(c.ownGames)}: <strong>${fmt(locale,agg.totals.games)}</strong></span><span>${text(c.minutes)}: <strong>${fmt(locale,agg.totals.minutes)}</strong></span></div><label>${text(c.metric)}<select data-personal-intel-metric>${BENCHMARK_METRICS.map(m=>`<option value="${m.code}">${text(c[m.code])}</option>`).join("")}</select></label><div data-personal-intel-plot></div><details><summary>${text(c.self)}</summary>${renderSelfTable(metrics,locale)}</details><p>${text(c.note)}</p></section>`;
+ root.innerHTML=intelligenceStyles+`<section class="iq-intel iq-intel-card"><h3>${text(family?familyCopy(locale).intelligence:c.title)}</h3><p>${text(family?familyCopy(locale).intelIntro:c.selfScope)}</p><div class="iq-intel-row"><span>${text(c.ownGames)}: <strong>${fmt(locale,agg.totals.games)}</strong></span><span>${text(c.minutes)}: <strong>${fmt(locale,agg.totals.minutes)}</strong></span></div><label>${text(c.metric)}<select data-personal-intel-metric>${BENCHMARK_METRICS.map(m=>`<option value="${m.code}">${text(c[m.code])}</option>`).join("")}</select></label><div data-personal-intel-plot></div>${family?"":`<details><summary>${text(c.self)}</summary>${renderSelfTable(metrics,locale)}</details>`}<p>${text(c.note)}</p></section>`;
  const select=root.querySelector("[data-personal-intel-metric]"),plot=root.querySelector("[data-personal-intel-plot]");
  const paint=()=>{const m=BENCHMARK_METRICS.find(m=>m.code===select.value)||BENCHMARK_METRICS[0];
  const individualGames=ordered.map(r=>aggregatePlayerStats([r])).filter(a=>eligible({...m,minGames:1,minMinutes:m.minMinutes?10:0,minAttempts:m.minAttempts?3:0,minThreeAttempts:m.minThreeAttempts?3:0},a)).map(a=>a.values[m.code]);
  const ownDistribution=eligible(m,agg)&&individualGames.length>=5?renderDistribution({...m,status:"READY",value:agg.values[m.code],targetRaw:agg.values[m.code],distribution:individualGames.sort((a,b)=>a-b),median:median(individualGames),sampleSize:individualGames.length},locale,{personal:true}):`<p>${text(c.noTrend)}</p>`;
- plot.innerHTML=`<div class="iq-intel-row"><h4>${text(c.personalDistribution)}</h4><strong class="iq-intel-value">${eligible(m,agg)?fmt(locale,agg.values[m.code]):"N/D"}${m.code.endsWith("_PCT")&&eligible(m,agg)?"%":""}</strong></div><p>${text(c.personalDots)}</p>`+ownDistribution+`<h4>${text(c.personalTrend)}</h4>`+line(months.map((month,i)=>({month,value:eligible(m,aggregates[i])?aggregates[i].values[m.code]:null})),locale,{label:c[m.code]});};
+ plot.innerHTML=`<div class="iq-intel-row"><h4>${text(c.personalDistribution)}</h4><strong class="iq-intel-value">${eligible(m,agg)?fmt(locale,agg.values[m.code]):"N/D"}${m.code.endsWith("_PCT")&&eligible(m,agg)?"%":""}</strong></div><p>${text(c.personalDots)}</p>${family?`<p>${text(familyMetricExplanation(m.code,locale))}</p>`:""}`+ownDistribution+`<h4>${text(c.personalTrend)}</h4>`+line(months.map((month,i)=>({month,value:eligible(m,aggregates[i])?aggregates[i].values[m.code]:null})),locale,{label:c[m.code]});};
  select.addEventListener("change",paint);paint();
 }

@@ -1,4 +1,5 @@
 /** Private player/family benchmark: only own history and fixed anonymous aggregates. */
+import {familyCopy,familyMetricExplanation} from "../../locales/familyDashboardV103.js";
 import {renderPeerDecision} from "./DecisionDashboardV101View.js";
 import {loadPrivatePeerBenchmark} from "../../services/commercial/PrivatePeerBenchmarkService.js";
 import {buildPlayerReportIntelligence} from "../../domain/stats/PlayerReportIntelligence.js";
@@ -13,7 +14,7 @@ export function projectPrivateReview(player,history,scope,gameId,peers=[]){
  return buildPlayerReportIntelligence({player:{...player,id:pid},games:games.map(g=>({id:g.game_id,date:g.date,play_state:"FINISHED"})),
    stats:games.map(g=>({...g,player_id:pid})),peerAggregates:peers});
 }
-export function mountPrivatePeerReview(root,{client,history,player,mode,seasonId="",teamSeasonId="",locale="es",auth=null}={}){
+export function mountPrivatePeerReview(root,{client,history,player,mode,seasonId="",teamSeasonId="",locale="es",auth=null,family=false}={}){
  if(!root||!player||history?.allowed!==true)return;
  const allowed=history.seasons.filter(s=>s.game_access===true&&(!seasonId||id(s.season_id)===id(seasonId))&&(!teamSeasonId||id(s.team_season_id)===id(teamSeasonId))&&history.games.some(g=>id(g.team_season_id)===id(s.team_season_id)));
  if(!allowed.length){root.textContent="No hay partidos individuales autorizados en la selección.";return;}
@@ -37,7 +38,7 @@ export function mountPrivatePeerReview(root,{client,history,player,mode,seasonId
     const lo=Math.min(0,m.value,p.q25,p.mean),hi=Math.max(1,m.value,p.q75,p.mean),x=v=>100*(v-lo)/(hi-lo);
     visual=`<div aria-label="Rango intercuartílico anónimo y posición del jugador" role="img" style="position:relative;height:28px;background:#eef3f8;border-radius:8px;margin:12px 0"><div style="position:absolute;left:${x(p.q25)}%;width:${x(p.q75)-x(p.q25)}%;top:7px;height:14px;background:#bfd3e9;border-radius:4px"></div><i style="position:absolute;left:${x(p.median)}%;top:3px;height:22px;border-left:2px dashed #64748b"></i><i style="position:absolute;left:clamp(7px,${x(m.value)}%,calc(100% - 7px));transform:translateX(-50%);top:7px;width:14px;height:14px;border:2px solid white;border-radius:50%;background:#c36b12"></i></div><p>Jugador: <strong>${fmt(m.value)}</strong> · media: ${fmt(p.mean)} · mediana: ${fmt(p.median)} · rango central: ${fmt(p.q25)}–${fmt(p.q75)} · n=${p.n}</p>`;
    }else visual=`<p>Valor propio: ${fmt(m?.value)} · referencia no disponible para esta muestra.</p>`;
-   out.innerHTML=`<article class="iq-intel-card"><h3>${esc(copy[m?.code]||"Indicador")}</h3>${visual}</article>`+renderPeerDecision(report,locale,copy)+renderPlayerReportIntelligence(report);
+   out.innerHTML=`<article class="iq-intel-card"><h3>${esc(copy[m?.code]||"Indicador")}</h3>${family?`<p>${esc(familyMetricExplanation(m?.code,locale))}</p><p>${esc(familyCopy(locale).peerMethod)}</p>`:""}${visual}</article>`+renderPeerDecision(report,locale,copy)+renderPlayerReportIntelligence(report,{includeTrend:!family});
  };
  const load=async()=>{
   root.querySelector("[data-private-scout-view]")?.replaceChildren();

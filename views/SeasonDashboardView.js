@@ -6,6 +6,7 @@
 
 import { getPlayerValuation, renderPlayerValuationToggle, setPlayerValuation } from "./PlayerValuationPreference.js";
 import { StatsEngine } from "../engine/StatsEngine.js";
+import { ratePer40 } from "../domain/stats/BenchmarkEngine.js";
 import { BoxScoreCalculator } from "../domain/stats/BoxScoreCalculator.js";
 import { selectScopedPlayerStatsV81 } from "../domain/stats/StatScopeV81.js";
 import { StatsAggregator } from "../domain/stats/StatsAggregator.js";
@@ -144,11 +145,12 @@ export class SeasonDashboardView {
         const avgVal = p.gamesPlayed > 0 ? Number((p.totalVal / p.gamesPlayed).toFixed(1)) : 0;
         return {
           ...p,
-          avgVal
+          avgVal,
+          per40: ratePer40(p.totalVal,p.totalMinutes)
         };
       })
       .filter((p) => p.gamesPlayed >= 1)
-      .sort((a, b) => b.avgVal - a.avgVal)
+      .sort((a, b) => b.totalVal / b.gamesPlayed - a.totalVal / a.gamesPlayed)
       .slice(0, 3);
 
     return calculated;
@@ -829,6 +831,7 @@ export class SeasonDashboardView {
             <span class="leader-val-num">${p.avgVal}</span>
             <span class="leader-val-txt">${this.t("dashboard.v86.valuePerGame", "", { metric: getPlayerValuation().label })}</span>
           </div>
+          <div class="leader-rate-box"><span class="leader-rate-num">${Number.isFinite(p.per40)?new Intl.NumberFormat(I18n.getLocale?.()||"es",{maximumFractionDigits:1}).format(p.per40):"—"}</span><span class="leader-val-txt">${getPlayerValuation().label} / 40 min</span></div>
         </div>
       `).join("") || `<div class="dash-empty-leaders">${this.t("dashboard.v86.noLeaders")}</div>`;
 
@@ -913,11 +916,14 @@ export class SeasonDashboardView {
             .purple-leaders-banner { background: #2e1065; border-radius: 12px; padding: 18px 20px; color: white; margin-bottom: 24px; }
             .purple-card-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 900; color: #ffffff !important; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 14px; }
             .purple-leaders-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-            .purple-leader-col { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
-            .leader-pill-yellow { font-size: 9px; font-weight: 900; color: #fbbf24; display: block; margin-bottom: 2px; }
+            .purple-leader-col { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 12px; display: grid; grid-template-columns: minmax(0,1fr) repeat(2,minmax(52px,auto)); gap: 7px; align-items: center; }
+            .leader-pill-yellow { grid-column: 1 / -1; font-size: 9px; font-weight: 900; color: #fbbf24; display: block; margin-bottom: 2px; }
             .leader-player-name { font-size: 13.5px; font-weight: 800; color: #ffffff; display: block; }
             .leader-player-meta { font-size: 11px; color: var(--color-dark-violet-muted, #ddd6fe); }
-            .leader-val-box { text-align: right; }
+            .leader-val-box, .leader-rate-box { text-align: right; min-width: 0; }
+            .leader-rate-box {border-left: 1px solid #ffffff3b; padding-left: 7px;}
+            .leader-rate-num {font-size: 18px;font-weight: 850;color:#fff;display:block;}
+            .leader-main-info {min-width:0;overflow-wrap:anywhere;}
             .leader-val-num { font-size: 22px; font-weight: 900; color: #fde047; display: block; }
             .leader-val-txt { font-size: 9px; font-weight: 800; color: #ffffff; }
             
