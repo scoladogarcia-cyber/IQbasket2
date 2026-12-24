@@ -32,7 +32,7 @@ assert.equal(actaValues[actaHeaders.indexOf("VAL")],21);
 assert.equal(values[headers.indexOf("eFG_%")],75);
 assert.equal(values[headers.indexOf("TS_%")],75);
 assert.equal(row.evaluation,0,"original evidence is not changed");
-const migration=readFileSync(new URL("../supabase/migrations/20261224090000_stat_coherence_v102.sql",import.meta.url),"utf8");
+const migration=readFileSync(new URL("../supabase/migrations/20261224071116_stat_coherence_v102.sql",import.meta.url),"utf8");
 assert.match(migration,/coalesce\(ps.off_reb,ps.rebounds_offensive,0\)/);
 assert.match(migration,/security_invoker=true/);
 assert.match(migration,/V102_PIR_REHEARSAL_FAILED/);
