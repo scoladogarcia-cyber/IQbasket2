@@ -7,6 +7,7 @@
 import { getPlayerValuation, renderPlayerValuationToggle, setPlayerValuation } from "./PlayerValuationPreference.js";
 import { filterPlayerReportShots } from "../services/reports/PlayerReportMatchScope.js";
 import { StatsEngine } from "../engine/StatsEngine.js";
+import { orderPlayerStatsByGameDate } from "../domain/stats/StatScopeV81.js";
 import { BoxScoreCalculator } from "../domain/stats/BoxScoreCalculator.js";
 import { StatsAggregator } from "../domain/stats/StatsAggregator.js";
 import { AdvancedTeamStatsCalculator } from "../domain/stats/AdvancedTeamStatsCalculator.js";
@@ -562,7 +563,7 @@ export class ReportsView {
   _renderSinglePlayerCard(player, allGames) {
     const gameIds = new Set(allGames.map(g => String(g.id)));
     const allStats = DataStore.getPlayerGameStats?.(player.id) || [];
-    const statsList = allStats.filter(st => gameIds.has(String(st.game_id || st.gameId)) && Number(st.minutes ?? st.minutesPlayed ?? 0) > 0);
+    const statsList = orderPlayerStatsByGameDate(allStats.filter(st => gameIds.has(String(st.game_id || st.gameId)) && Number(st.minutes ?? st.minutesPlayed ?? 0) > 0), allGames);
 
     let tMin = 0, tPts = 0, tReb = 0, tAst = 0, tStl = 0, tBlk = 0, tTov = 0, tVal = 0;
     const gameProgression = [];

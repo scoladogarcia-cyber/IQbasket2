@@ -1,5 +1,8 @@
 export const INDIVIDUAL_PROGRESS_LOCALES={
   "es": {
+    "participationReview": "Hay actas con minutos desconocidos o incompatibles con acciones registradas. Revisa el minutaje; no se ha eliminado ningún dato.",
+    "latestGame": "Último partido",
+    "latestSession": "Última sesión",
     "title": "Evolución individual",
     "season": "Temporada",
     "all": "Histórico completo",
@@ -40,6 +43,9 @@ export const INDIVIDUAL_PROGRESS_LOCALES={
     "team": "Equipo"
   },
   "ca": {
+    "participationReview": "Hi ha actes amb minuts desconeguts o incompatibles amb accions registrades. Revisa el minutatge; no s’ha eliminat cap dada.",
+    "latestGame": "Últim partit",
+    "latestSession": "Última sessió",
     "title": "Evolució individual",
     "season": "Temporada",
     "all": "Historial complet",
@@ -80,6 +86,9 @@ export const INDIVIDUAL_PROGRESS_LOCALES={
     "team": "Equip"
   },
   "en": {
+    "participationReview": "Some box scores have missing minutes or minutes inconsistent with recorded actions. Review playing time; no data was deleted.",
+    "latestGame": "Latest game",
+    "latestSession": "Latest session",
     "title": "Individual progress",
     "season": "Season",
     "all": "Full history",
@@ -120,6 +129,9 @@ export const INDIVIDUAL_PROGRESS_LOCALES={
     "team": "Team"
   },
   "fr": {
+    "participationReview": "Des feuilles de match ont des minutes inconnues ou incompatibles avec les actions enregistrées. Vérifiez le temps de jeu ; aucune donnée n’a été supprimée.",
+    "latestGame": "Dernier match",
+    "latestSession": "Dernière séance",
     "title": "Évolution individuelle",
     "season": "Saison",
     "all": "Historique complet",

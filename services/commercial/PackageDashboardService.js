@@ -97,7 +97,7 @@ export class PackageDashboardService {
   games=games.filter(g=>isFinishedGame(g)&&inPeriod(g,from,to)&&(!familySeasonId||same(g.team_season_id,familySeasonId)));
   const matching=stats.filter(r=>same(r.player_id,player.id)&&games.some(g=>same(g.id,r.game_id)));
   const performed=matching.filter(r=>observed(r.minutes)>0),missing=matching.some(r=>observed(r.minutes)===null);
-  const dates=new Map(games.map(g=>[String(g.id),g.game_date||g.date]));
+  const dates=new Map(games.map(g=>[String(g.id),g.date||g.game_date]));
   let training=null,partial=false;
   try{
    const evidence=await allPages(()=>{let q=this.client.from("iq_passport_training_minutes_v68").select("training_session_id,session_date,session_status,attendance_status,participated_minutes,duration_minutes,accredited_minutes").eq("player_id",player.id).order("training_session_id");if(familySeasonId)q=q.eq("authorization_context_id",familySeasonId);if(from)q=q.gte("session_date",from);if(to)q=q.lte("session_date",to);return q;});

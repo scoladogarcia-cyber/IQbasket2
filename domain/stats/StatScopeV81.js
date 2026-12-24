@@ -44,3 +44,16 @@ export function valuationDiscrepancyV81(row, computedPir) {
   const stored=Number(source);
   return {stored,calculated:computedPir,mismatch:!Number.isFinite(stored)||stored!==computedPir,comparable:Number.isFinite(stored)};
 }
+
+
+/** Chronological order of an already authorized list, never the order returned
+ * by an unordered database query. The editable match date precedes its legacy alias.
+ */
+export function orderPlayerStatsByGameDate(stats = [], games = []) {
+  const dates = new Map(games.map(g => [id(g.id), String(g.date || g.game_date || "").slice(0,10)]));
+  const gameKey = row => id(row.game_id ?? row.gameId);
+  return [...stats].sort((a,b) => {
+    const aDate=dates.get(gameKey(a))||"", bDate=dates.get(gameKey(b))||"";
+    return aDate.localeCompare(bDate)||gameKey(a).localeCompare(gameKey(b));
+  });
+}

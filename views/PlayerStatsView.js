@@ -17,6 +17,7 @@ import { DataStore } from "../services/DataStore.js";
 import { TranslationStore } from "../services/TranslationStore.js";
 import { I18n } from "../services/I18nService.js";
 import { Permission } from "../security/PermissionService.js";
+import { orderPlayerStatsByGameDate } from "../domain/stats/StatScopeV81.js";
 import { BoxScoreCalculator } from "../domain/stats/BoxScoreCalculator.js";
 import { AdvancedPlayerStatsCalculator } from "../domain/stats/AdvancedPlayerStatsCalculator.js";
 import { StatsAggregator } from "../domain/stats/StatsAggregator.js";
@@ -143,6 +144,9 @@ export class PlayerStatsView {
     const width = 500;
     const height = 110;
     const count = dataPoints.length;
+    // Never clip a recorded statistic at an arbitrary chart maximum.
+    minVal = Math.min(minVal, ...dataPoints.map(p => p.value));
+    maxVal = Math.max(maxVal, ...dataPoints.map(p => p.value));
 
     const points = dataPoints.map((pt, i) => {
       const x = (i / Math.max(1, count - 1)) * width;
@@ -735,9 +739,9 @@ export class PlayerStatsView {
       || DataStore.getGames(targetTeamId)
       || [];
     const gameIds = new Set(gamesList.map(game => String(game.id)));
-    this.playerStats = (DataStore.getPlayerGameStats() || []).filter(
+    this.playerStats = orderPlayerStatsByGameDate((DataStore.getPlayerGameStats() || []).filter(
       stat => gameIds.has(String(stat.game_id || stat.gameId || ""))
-    );
+    ), gamesList);
     this.gamesMap = new Map(gamesList.map(g => [g.id, g]));
 
     // CASO A: DETALLE DE JUGADOR (#/player/UUID)

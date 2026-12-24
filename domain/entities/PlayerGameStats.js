@@ -9,6 +9,8 @@
  * a partir de la lista inmutable de eventos (GameEvents) y el registro de sustituciones.
  */
 
+import { BoxScoreCalculator } from "../stats/BoxScoreCalculator.js";
+
 export class PlayerGameStats {
   /**
    * Crea una instancia de PlayerGameStats.
@@ -229,6 +231,8 @@ export class PlayerGameStats {
    * @returns {PlayerGameStats} Nueva instancia de PlayerGameStats.
    */
   static fromJSON(row = {}) {
+    // Derived metrics are always projected from the canonical counters; persisted legacy values may be stale.
+    const box = BoxScoreCalculator.calculatePlayerBoxScore(row);
     return new PlayerGameStats({
       id: row.id,
       gameId: row.game_id ?? row.gameId,
@@ -238,26 +242,26 @@ export class PlayerGameStats {
       starter: row.starter,
       minutesSeconds: row.minutes_seconds ?? row.minutesSeconds ?? (row.minutes ? Number(row.minutes) * 60 : 0),
       minutes: row.minutes,
-      points: row.points,
+      points: box.points,
       fg2Made: row.fg2_made ?? row.fg2Made,
       fg2Attempted: row.fg2_attempted ?? row.fg2Attempted,
       fg3Made: row.fg3_made ?? row.fg3Made,
       fg3Attempted: row.fg3_attempted ?? row.fg3Attempted,
       ftMade: row.ft_made ?? row.ftMade,
       ftAttempted: row.ft_attempted ?? row.ftAttempted,
-      offReb: row.off_reb ?? row.offReb,
-      defReb: row.def_reb ?? row.defReb,
+      offReb: box.offReb,
+      defReb: box.defReb,
       assists: row.assists,
       steals: row.steals,
-      blocksMade: row.blocks_made ?? row.blocksMade,
+      blocksMade: box.blocksMade,
       blocksReceived: row.blocks_received ?? row.blocksReceived,
       turnovers: row.turnovers,
       foulsCommitted: row.fouls_committed ?? row.foulsCommitted,
-      foulsDrawn: row.fouls_drawn ?? row.foulsDrawn,
+      foulsDrawn: box.foulsDrawn,
       plusMinus: row.plus_minus ?? row.plusMinus,
-      pir: row.pir ?? row.evaluation ?? 0,
-      efficiency: row.efficiency,
-      gameScore: row.game_score ?? row.gameScore,
+      pir: box.pir,
+      efficiency: box.efficiency,
+      gameScore: box.gameScore,
       shotDetails: row.shot_details ?? row.shotDetails,
       turnoverDetails: row.turnover_details ?? row.turnoverDetails,
       foulDetails: row.foul_details ?? row.foulDetails,
