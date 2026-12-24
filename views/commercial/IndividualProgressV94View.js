@@ -1,4 +1,5 @@
 /** Accessible, responsive individual history view. Filtering is over authorized rows only. */
+import {renderIndividualDecision} from "./DecisionDashboardV101View.js";
 import {mountPrivatePeerReview} from "./PrivatePeerReview.js";
 import {mountPersonalIntelligence} from "../player360/PlayerIntelligenceRenderer.js";
 import {inPeriod} from "../../domain/commercial/PackageDashboardMetrics.js";
@@ -55,6 +56,7 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   const stats=["minutes","points","rebounds","assists","pir","efficiency","training"];
   root.innerHTML=css+`<section class="iq-progress"><div class="iq-pd-card"><h2>${t("title")}</h2><p class="iq-pd-note">${t("scope")}</p><form class="iq-pd-filters" data-progress-form><label>${t("season")}<select name="seasonId">${options(state.seasonId,[["",copy.all],...seasons.map(s=>[s.id,s.name])])}</select></label><label>${t("team")}<select name="teamSeasonId">${options(state.teamSeasonId,[["",copy.allTeams],...contexts().map(s=>[s.team_season_id,s.team_name+(state.seasonId?"":" · "+s.season_name)])])}</select></label><label>${t("compare")}<select name="compareId" ${!state.seasonId?"disabled":""}>${options(state.compareId,[["",copy.none],...seasons.filter(s=>s.id!==state.seasonId).map(s=>[s.id,s.name])])}</select></label><label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${renderPeriodPresetsV95(locale,state.from,state.to,Boolean(comparable))}<button type="submit">${t("apply")}</button></form>${error?`<p role="alert">${esc(error)}</p>`:""}<p class="iq-pd-note">${esc(a.selected.flatMap(s=>s.teams).filter((v,i,x)=>x.indexOf(v)===i).join(" · "))}</p></div>
   <h2>${t("totals")} · ${esc(name(state.seasonId))}</h2>${renderEssentialDashboard(essentialIndividual(a),{locale,label:k=>copy[k]||k,format:(v,s)=>v===null?copy.noData:new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(v)+s})}
+  ${renderIndividualDecision(a,locale,{field,contextCount:contexts().filter(s=>!state.teamSeasonId||s.team_season_id===state.teamSeasonId).length})}
   <div data-private-peer-review></div>
   ${renderPeriodGuideV95(profile,a,{locale,individual:true})}<div data-v95-local-assistant></div>
   <div class="iq-pd-card"><h2>${t("title")}</h2><div class="progress-controls"><label>${t("metric")}<select data-progress-metric>${options(state.metric,metrics.map(k=>[k,copy[k]]))}</select></label><label>${t("cumulative")}<select data-progress-mode>${options(state.cumulative?"total":"per",[["total",copy.cumulative],["per",copy.perGame]])}</select></label></div>${second?`<p class="iq-pd-note">${t("compareNote")}</p>`:""}${plot(allSeries,labels)}

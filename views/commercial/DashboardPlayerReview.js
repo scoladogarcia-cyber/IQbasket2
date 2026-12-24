@@ -3,6 +3,7 @@
 import {BenchmarkService,canViewTeamBenchmark} from "../../services/player360/BenchmarkService.js";
 import {aggregatePlayerStats,BENCHMARK_METRICS,eligible,summarizePeers} from "../../domain/stats/BenchmarkEngine.js";
 import {buildPlayerReportIntelligence} from "../../domain/stats/PlayerReportIntelligence.js";
+import {renderPeerDecision} from "./DecisionDashboardV101View.js";
 import {renderDistribution,copyFor,escape as esc,intelligenceStyles} from "../player360/PlayerIntelligenceRenderer.js";
 import {renderPlayerReportIntelligence} from "../reports/PlayerReportIntelligence.js";
 import {I18n} from "../../services/I18nService.js";
@@ -52,7 +53,7 @@ export function mountDashboardPlayerReview(root,{auth,client,teamId,teamSeasonId
     const metric=projected.plots.find(m=>m.code===form.elements.metric.value)||projected.plots[0];
     const value=Number.isFinite(metric.value)?new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(metric.value):"N/D";
     out.innerHTML=`<article class="iq-intel-card"><div class="iq-intel-row"><strong>${esc(copy[metric.code])}</strong><strong class="iq-intel-value">${esc(value)}</strong></div><p>Jugador resaltado en naranja · compañeros sin identificar · mediana discontinua.</p>${metric.status==="READY"?renderDistribution(metric,locale):'<p>Se necesitan al menos cinco compañeros con datos suficientes para esta comparación.</p>'}<p>${Number.isFinite(metric.percentile)?"Percentil respecto a compañeros: P"+metric.percentile:"Referencia insuficiente para esta métrica."}</p></article>`+
-      renderPlayerReportIntelligence(projected.intelligence)+`<p><a href="#/player/${encodeURIComponent(id(snapshot.player.id))}">Abrir ficha del jugador</a> · <a href="#/reports">Abrir informes</a></p>`;
+      renderPeerDecision(projected.intelligence,locale,copy)+renderPlayerReportIntelligence(projected.intelligence)+`<p><a href="#/player/${encodeURIComponent(id(snapshot.player.id))}">Abrir ficha del jugador</a> · <a href="#/reports">Abrir informes</a></p>`;
    }catch(error){out.textContent=error.message||"Datos insuficientes para la selección.";}
  };
  const load=async()=>{

@@ -60,6 +60,7 @@ try {
        const metric=host.querySelector("[data-progress-metric]");metric.value="rebounds";metric.dispatchEvent(new Event("change",{bubbles:true}));
        if(!host.querySelector(".iq-progress svg"))throw Error("V94 rebounds chart missing");
       }
+      if(!host.querySelector('[data-decision-dashboard]'))throw Error("V101 visual decision summary missing: "+id);
       result.push({id,locale,title:host.querySelector("h1")?.textContent,expected:PACKAGE_DASHBOARD_LOCALES[locale][id.toLowerCase()],kpis:host.querySelectorAll(".iq-pd-kpi").length,overflow:document.documentElement.scrollWidth>innerWidth+1,unsafe:!!host.querySelector("img"),text:host.textContent.includes(PACKAGE_DASHBOARD_LOCALES[locale].unavailable)});
      }
     }
