@@ -1,0 +1,53 @@
+name: IQBasket Tactics V1
+on:
+  pull_request:
+    paths:
+      - 'domain/tactics/**'
+      - 'views/tactics/**'
+      - 'services/tactics/**'
+      - 'domain/commercial/**'
+      - 'services/commercial/**'
+      - 'config/**'
+      - 'security/**'
+      - 'index.js'
+      - 'styles/tactics-studio.css'
+      - 'tools/tactics-preview/**'
+      - 'tools/vision-tactics/**'
+      - 'supabase/drafts/*tactics*'
+      - 'tests/tactics-*'
+      - '.github/workflows/tactics-studio-v1.yml'
+  push:
+    branches:
+      - 'feature/iqbasket-tactics-v1'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build
+      - run: VITE_IQ_TACTICS_V1=true VITE_IQ_STRICT_NAVIGATION_V95=true npm run build
+      - run: node --test tests/tactics-document-v1.mjs tests/tactics-integration-v1.mjs
+      - run: |
+          for test in strict-license-navigation-v95 strict-session-integration-v95 experience-navigation-v95 mobile-license-navigation-v95 scoped-product-license-v95 product-operation-v95 controlled-rollout-v95 game-play-state-v2-permission-matrix session-switch-regression; do
+            node "tests/$test.mjs" || exit 1
+          done
+      - run: npm install --no-save --package-lock=false @playwright/test@1.66.1 @electric-sql/pglite@0.6.4
+      - run: node tests/tactics-db-v1.mjs
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Test studio and scoped host in Chromium and WebKit
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/tactics-http.log 2>&1 &
+          STATIC=$!
+          npm run dev -- --host 127.0.0.1 --port 4174 > /tmp/tactics-vite.log 2>&1 &
+          VITE=$!
+          trap 'kill "$STATIC" "$VITE" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:4173/tools/tactics-preview/ > /dev/null && curl -fsS http://127.0.0.1:4174/tools/tactics-preview/ > /dev/null && break; sleep 1; done
+          node tests/tactics-studio-browser-v1.mjs
+          node tests/tactics-host-browser-v1.mjs

@@ -6,6 +6,16 @@
 import { UserRole } from "./roles.js";
 
 export const Permission = Object.freeze({
+  VIEW_TACTICS: "VIEW_TACTICS",
+  CREATE_TACTICS: "CREATE_TACTICS",
+  EDIT_TACTICS: "EDIT_TACTICS",
+  ARCHIVE_TACTICS: "ARCHIVE_TACTICS",
+  SHARE_TACTICS: "SHARE_TACTICS",
+  IMPORT_TACTICS: "IMPORT_TACTICS",
+  EXPORT_TACTICS: "EXPORT_TACTICS",
+  REVIEW_TACTICAL_EVIDENCE: "REVIEW_TACTICAL_EVIDENCE",
+  GENERATE_TACTICS_AI: "GENERATE_TACTICS_AI",
+  MANAGE_TACTICS: "MANAGE_TACTICS",
   NAVIGATE_MODULE: "NAVIGATE_MODULE",
   SELECT_TEAM: "SELECT_TEAM",
   SELECT_SEASON: "SELECT_SEASON",
@@ -205,6 +215,13 @@ export const ROLE_PERMISSIONS = Object.freeze({
   [UserRole.SUPERADMIN]: Object.values(Permission),
 
   [UserRole.ADMIN]: [
+    Permission.VIEW_TACTICS,
+    Permission.CREATE_TACTICS,
+    Permission.EDIT_TACTICS,
+    Permission.ARCHIVE_TACTICS,
+    Permission.IMPORT_TACTICS,
+    Permission.EXPORT_TACTICS,
+    Permission.REVIEW_TACTICAL_EVIDENCE,
     ...COMMON_READ,
     Permission.SYNC_DATA,
     Permission.VIEW_DATA_AUDIT,
@@ -310,6 +327,13 @@ export const ROLE_PERMISSIONS = Object.freeze({
   ],
 
   [UserRole.ENTRENADOR]: [
+    Permission.VIEW_TACTICS,
+    Permission.CREATE_TACTICS,
+    Permission.EDIT_TACTICS,
+    Permission.ARCHIVE_TACTICS,
+    Permission.IMPORT_TACTICS,
+    Permission.EXPORT_TACTICS,
+    Permission.REVIEW_TACTICAL_EVIDENCE,
     ...COMMON_READ,
     Permission.SYNC_DATA,
     Permission.VIEW_DATA_AUDIT,
@@ -390,6 +414,12 @@ export const ROLE_PERMISSIONS = Object.freeze({
   ],
 
   [UserRole.ANALISTA]: [
+    Permission.VIEW_TACTICS,
+    Permission.CREATE_TACTICS,
+    Permission.EDIT_TACTICS,
+    Permission.IMPORT_TACTICS,
+    Permission.EXPORT_TACTICS,
+    Permission.REVIEW_TACTICAL_EVIDENCE,
     ...COMMON_READ,
     Permission.SYNC_DATA,
     Permission.VIEW_DATA_AUDIT,
@@ -567,6 +597,7 @@ export const AI_MONTHLY_LIMITS = Object.freeze({
 
 export const ROUTE_PERMISSIONS = Object.freeze({
   dashboard: Permission.VIEW_DASHBOARD,
+  tactics: Permission.VIEW_TACTICS,
   "package-teams": Permission.VIEW_DASHBOARD,
   "package-coaches": Permission.VIEW_DASHBOARD,
   "package-players": Permission.VIEW_DASHBOARD,

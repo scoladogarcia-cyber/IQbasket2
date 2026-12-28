@@ -6,6 +6,7 @@ export const HOME_OPERATIONS=Object.freeze({TEAMS:"TEAM_HOME",COACHES:"COACH_HOM
 const alias=Object.freeze({equipo:"team",jugadores:"players",player:"players",jugador:"players",partidos:"games",game:"games",quintetos:"lineups",calor:"heatmap",shotchart:"heatmap",comparador:"comparator",informes:"reports",informe:"reports",entrenamientos:"training",development:"training",desarrollo:"training","ask-ai":"ask",pregunta:"ask",preguntale:"ask",ai:"ask",ia:"ask","privacy-center":"privacy",privacidad:"privacy",perfil:"profile",configuracion:"settings",requests:"approvals",solicitudes:"approvals",bandeja:"approvals",negocio:"business","player-passport":"passport",pasaporte:"passport",nutricion:"nutrition","player-360":"player360","desarrollo-jugador":"player360",familia:"family",familias:"family",bienestar:"family-advisor",advisor:"family-advisor",hud:"live","live-hud":"live",easy:"easy-entry","entrada-facil":"easy-entry","live-entry":"easy-entry",registro:"boxscore"});
 export function canonicalStrictRouteV95(route){const r=String(route||"").toLowerCase();return Object.hasOwn(alias,r)?alias[r]:r;}
 export function strictRouteAllowedV95(snapshot,route,id=null,game=null){
+ if(canonicalStrictRouteV95(route)==="tactics")return snapshot?.status==="VERIFIED"&&snapshot?.tacticsAccess?.view===true;
  if(!snapshot)return true; // legacy release mode only
  const r=canonicalStrictRouteV95(route);
  if(snapshot.status==="VERIFIED"&&snapshot.globalSuperadmin===true)return true; // existing RBAC still applies

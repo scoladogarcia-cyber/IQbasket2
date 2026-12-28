@@ -4,7 +4,7 @@ import {resolveStrictLicenseAccess,buildStrictLicenseNavigation} from "../domain
 const keys=["dashboard","team","players","games","training","reports","advanced","heatmap","lineups","comparator","ask","passport","nutrition","player360","family","family-advisor","profile","privacy","feedback","settings","approvals","business","unmapped"];
 const original=keys.map(key=>({key,route:key,marker:"original"}));
 const groups=[{titleKey:"legacy",items:original}];
-const grants=PACKAGE_NAVIGATION.map(p=>({packageId:p.id,active:true,homeAllowed:true,routeKeys:p.routes}));
+const grants=PACKAGE_NAVIGATION.map(p=>({packageId:p.id,active:true,homeAllowed:true,routeKeys:p.routes.filter(k=>k!=="tactics")}));
 const account=["profile","privacy","feedback","settings"];
 const nav=(snapshot,source=groups)=>buildStrictLicenseNavigation(source,resolveStrictLicenseAccess(snapshot));
 const flatten=g=>g.flatMap(x=>x.items.map(i=>i.key));
@@ -36,4 +36,8 @@ const admin=nav({status:"VERIFIED",globalSuperadmin:true,systemRouteKeys:account
 assert.equal(admin.filter(g=>g.packageId).length,4);
 assert.ok(keys.every(k=>flatten(admin).includes(k)));
 assert.equal(flatten(admin).length,new Set(flatten(admin)).size);
+const tacticalItem={key:"tactics",route:"tactics"};const tacticalGroups=[{items:[...original,tacticalItem]}];
+const tacticalSnapshot={status:"VERIFIED",grants:[{...grants[1],routeKeys:[...grants[1].routeKeys,"tactics"]}]};
+assert.ok(!flatten(nav(tacticalSnapshot,tacticalGroups)).includes("tactics"));
+assert.ok(flatten(nav({...tacticalSnapshot,tacticsAccess:{view:true}},tacticalGroups)).includes("tactics"));
 console.log("STRICT_LICENSE_NAVIGATION_V95_OK");

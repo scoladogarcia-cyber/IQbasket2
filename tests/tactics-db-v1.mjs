@@ -1,0 +1,61 @@
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import {emptyWorkspace,createPlay} from '../domain/tactics/TacticsDocument.js';
+const db=new PGlite(),migration=await readFile(new URL('../supabase/drafts/20261228_tactics_v1.sql',import.meta.url),'utf8');
+const ids={team:'10000000-0000-4000-8000-000000000001',other:'10000000-0000-4000-8000-000000000002',season:'20000000-0000-4000-8000-000000000001',otherSeason:'20000000-0000-4000-8000-000000000002',coach:'30000000-0000-4000-8000-000000000001',analyst:'30000000-0000-4000-8000-000000000002',family:'30000000-0000-4000-8000-000000000003',otherCoach:'30000000-0000-4000-8000-000000000004',admin:'30000000-0000-4000-8000-000000000005',account:'40000000-0000-4000-8000-000000000001'};
+try{
+ await db.exec(`
+ create role anon;create role authenticated;create schema auth;create schema iq_private;
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('app.uid',true),'')::uuid$$;
+ create table public.teams(id uuid primary key,club_id uuid);
+ create table public.team_seasons(id uuid primary key,team_id uuid references public.teams,season_id uuid,status text,data_status text);
+ create table public.team_season_memberships(team_season_id uuid,user_id uuid,function_role text,status text);
+ create table public.club_season_memberships(club_id uuid,season_id uuid,user_id uuid,function_role text,status text);
+ create table public.saas_entitlement_catalog(code text primary key,name text,description text,category text,value_type text,default_boolean boolean,is_active boolean);
+ create table public.fixture_billing(user_id uuid,team_id uuid,season_id uuid,entitled boolean,books boolean,active boolean,global_admin boolean default false);
+ create function public.iq_account_is_active() returns boolean language sql stable as $$select coalesce((select active from public.fixture_billing where user_id=auth.uid() limit 1),false)$$;
+ create function public.iq_v3_is_global_superadmin() returns boolean language sql stable as $$select coalesce((select global_admin from public.fixture_billing where user_id=auth.uid() limit 1),false)$$;
+ create function iq_private.saas_product_ids_v95(text,uuid,uuid) returns jsonb language sql stable as $$select case when exists(select 1 from public.fixture_billing where user_id=auth.uid() and team_id=$2 and season_id=$3 and entitled) then '{"status":"VERIFIED","productIds":["COACHES"]}'::jsonb else '{"status":"VERIFIED","productIds":[]}'::jsonb end$$;
+ create function iq_private.saas_eligible_products_v95(text,uuid,uuid) returns table(product_id text,billing_account_id uuid) language sql stable as $$select 'COACHES'::text,'${ids.account}'::uuid where exists(select 1 from public.fixture_billing where user_id=auth.uid() and team_id=$2 and season_id=$3 and entitled)$$;
+ create function iq_private.saas_boolean_for_account_v95(uuid,text,uuid,uuid,text) returns boolean language sql stable as $$select exists(select 1 from public.fixture_billing where user_id=auth.uid() and team_id=$3 and season_id=$4 and entitled and ($5='TACTICS_BOARD' or ($5='TACTICS_PLAYBOOK' and books)))$$;
+ insert into public.teams values('${ids.team}',null),('${ids.other}',null);
+ insert into public.team_seasons values('${ids.season}','${ids.team}',null,'ACTIVE','ACTIVE'),('${ids.otherSeason}','${ids.other}',null,'ACTIVE','ACTIVE');
+ insert into public.team_season_memberships values('${ids.season}','${ids.coach}','ENTRENADOR','ACTIVE'),('${ids.season}','${ids.analyst}','ANALISTA','ACTIVE'),('${ids.season}','${ids.family}','FAMILIA','ACTIVE'),('${ids.otherSeason}','${ids.otherCoach}','ENTRENADOR','ACTIVE');
+ insert into public.fixture_billing values
+ ('${ids.coach}','${ids.team}','${ids.season}',true,true,true,false),('${ids.analyst}','${ids.team}','${ids.season}',true,false,true,false),
+ ('${ids.family}','${ids.team}','${ids.season}',true,true,true,false),('${ids.otherCoach}','${ids.other}','${ids.otherSeason}',true,true,true,false);
+ grant usage on schema public,auth,iq_private to authenticated,anon;`);
+ await db.exec(migration);
+ const user=async id=>{await db.exec('reset role');await db.query("select set_config('app.uid',$1,false)",[id]);await db.exec('set role authenticated');};
+ const access=async(t=ids.team,s=ids.season)=>(await db.query('select public.iq_tactics_access_v1($1,$2) caps',[t,s])).rows[0].caps;
+ const load=async(t=ids.team,s=ids.season)=>(await db.query('select public.iq_tactics_load_v1($1,$2) result',[t,s])).rows[0].result;
+ const save=async(w,rev)=>(await db.query('select public.iq_tactics_save_v1($1,$2,$3::jsonb,$4,false) result',[ids.team,ids.season,JSON.stringify(w),rev])).rows[0].result;
+ await user(ids.coach);assert.equal((await access()).view,false,'off by default');
+ await db.exec('reset role; update public.saas_entitlement_catalog set is_active=true;');
+ await user(ids.coach);assert.equal((await access()).view,true);assert.equal((await access(ids.team,ids.otherSeason)).view,false);
+ assert.equal((await load()).revision,0);const w=emptyWorkspace();w.plays.push(createPlay('Test play'));w.playbooks.push({id:'book',title:'Playbook',playIds:[w.plays[0].id]});
+ assert.equal((await save(w,0)).revision,1);assert.equal((await load()).workspace.playbooks.length,1);assert.equal((await save(w,1)).revision,1);
+ await assert.rejects(save(w,0),/TACTICS_REVISION_CONFLICT/);
+ const malformed=structuredClone(w);malformed.plays[0].rawVideo='do not store';await assert.rejects(save(malformed,1),/TACTICS_INVALID/);
+ const bad=structuredClone(w);bad.plays[0].frames[0].entities[0].x=100;await assert.rejects(save(bad,1),/TACTICS_INVALID/);
+ const nil=structuredClone(w);nil.schema=null;await assert.rejects(save(nil,1),/TACTICS_INVALID/);
+ await assert.rejects(db.exec('select * from iq_private.tactics_workspace_v1'),/permission denied/);
+ await user(ids.analyst);assert.equal((await access()).archive,false);assert.equal((await load()).workspace.playbooks.length,0);
+ const analyst=(await load()).workspace;analyst.plays[0].title='Edited';assert.equal((await save(analyst,1)).revision,2);await assert.rejects(save(emptyWorkspace(),2),/TACTICS_DENIED/);
+ await user(ids.family);assert.equal((await access()).view,false);await assert.rejects(load(),/TACTICS_DENIED/);
+ await user(ids.otherCoach);assert.equal((await access()).view,false);await assert.rejects(load(),/TACTICS_DENIED/);
+ await user(ids.coach);assert.equal((await load()).workspace.playbooks.length,1);
+ await db.exec("reset role; update public.fixture_billing set entitled=false where user_id='"+ids.coach+"'");
+ await user(ids.coach);await assert.rejects(load(),/TACTICS_DENIED/);
+ await db.exec("reset role; update public.fixture_billing set entitled=true,active=false where user_id='"+ids.coach+"'");
+ await user(ids.coach);await assert.rejects(load(),/TACTICS_DENIED/);
+ await db.exec("reset role; update public.fixture_billing set active=true where user_id='"+ids.coach+"'");
+ await db.exec("reset role; update public.team_seasons set data_status='FROZEN' where id='"+ids.season+"'");
+ await user(ids.coach);assert.equal((await access()).edit,false);const frozen=(await load()).workspace;frozen.plays[0].title='Not allowed';await assert.rejects(save(frozen,2),/TACTICS_DENIED/);
+ await db.exec("reset role; update public.team_season_memberships set status='REVOKED' where user_id='"+ids.coach+"'");
+ await user(ids.coach);await assert.rejects(load(),/TACTICS_DENIED/);
+ await db.exec('reset role;set role anon');await assert.rejects(load(),/permission denied/);await db.exec('reset role');
+ assert.equal((await db.query('select count(*)::int n from iq_private.tactics_revision_v1')).rows[0].n,2);
+ console.log('PASS SQL: draft executes in isolated PostgreSQL; off-by-default, scope, role, license, masked playbooks, validation, optimistic lock, no-op, freeze, revocation, direct-table denied and revision history');
+}finally{await db.close();}

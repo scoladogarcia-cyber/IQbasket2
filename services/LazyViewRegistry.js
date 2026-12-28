@@ -5,6 +5,7 @@
  */
 
 const SINGLETON_LOADERS = Object.freeze({
+  tactics: async ({supabase,authController})=>{const {TacticsView}=await import("../views/tactics/TacticsView.js");return new TacticsView(supabase,authController);},
   approvals: async ({ supabase, authController }) => {
     const { ApprovalCenterView } = await import("../views/ApprovalCenterView.js");
     return new ApprovalCenterView(supabase, authController);

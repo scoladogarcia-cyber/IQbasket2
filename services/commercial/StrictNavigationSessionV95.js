@@ -1,3 +1,5 @@
+import {TACTICS_V1_ENABLED} from "../../config/tactics-v1.config.js";
+import {TacticsRepository} from "../tactics/TacticsRepository.js";
 import {ScopedProductLicenseServiceV95} from "./ScopedProductLicenseServiceV95.js";
 import {ProductOperationServiceV95} from "./ProductOperationServiceV95.js";
 import {FamilyWorkspaceService} from "../family/FamilyWorkspaceService.js";
@@ -12,7 +14,7 @@ const personalRoutes={passport:"PASSPORT_READ",nutrition:"NUTRITION_READ",player
 const dashboardPermission={TEAMS:Permission.VIEW_ADVANCED_TEAM_STATS,COACHES:Permission.VIEW_TRAINING,PLAYERS:Permission.VIEW_PLAYER_PASSPORT,FAMILIES:Permission.VIEW_FAMILY_WORKSPACE};
 export class StrictNavigationSessionV95{
  constructor(client,auth,{identity=null,operations=null,family=null}={}){
-  this.auth=auth;this.identity=identity||new ScopedProductLicenseServiceV95(client);this.operations=operations||new ProductOperationServiceV95(client,auth);this.family=family||new FamilyWorkspaceService(client);
+  this.auth=auth;this.tactics=new TacticsRepository(client,auth);this.identity=identity||new ScopedProductLicenseServiceV95(client);this.operations=operations||new ProductOperationServiceV95(client,auth);this.family=family||new FamilyWorkspaceService(client);
  }
  async resolve(scope,store){
   const auth=this.auth,role=auth.getAuthenticatedRole?.(),effective=auth.getEffectiveRole?.(scope);
@@ -24,7 +26,7 @@ export class StrictNavigationSessionV95{
   try{
    if(role==="SUPERADMIN"&&effective==="SUPERADMIN"){
     const admin=await this.identity.getSnapshot();
-    if(admin.status==="VERIFIED"&&admin.globalSuperadmin===true)return {...result,globalSuperadmin:true,operationalRouteKeys:["approvals","business"]};
+    if(admin.status==="VERIFIED"&&admin.globalSuperadmin===true)return {...result,globalSuperadmin:true,operationalRouteKeys:["approvals","business"],...(TACTICS_V1_ENABLED?{tacticsAccess:await this.tactics.access(scope)}:{})};
     return unavailable;
    }
    const grants=new Map(),add=(id,{homeAllowed=false,routeKeys=[],playerId=null}={})=>{
@@ -40,9 +42,10 @@ export class StrictNavigationSessionV95{
      const operations=Object.entries(PRODUCT_OPERATIONS_V95).filter(([,v])=>v.type==="TEAM"&&v.products.some(p=>products.includes(p))).map(([k])=>k);
      const checks=await Promise.all(operations.map(async op=>[op,await this.operations.check(op,ctx)]));
      const allowed=new Set(checks.filter(([,ok])=>ok).map(([op])=>op));result.teamOperations=[...allowed];
+     if(TACTICS_V1_ENABLED&&products.includes("COACHES"))result.tacticsAccess=await this.tactics.access(scope);
      for(const id of products){
       const p=PACKAGE_NAVIGATION.find(p=>p.id===id);
-      add(id,{homeAllowed:allowed.has(HOME_OPERATIONS[id])&&can(auth,dashboardPermission[id],scope),routeKeys:p.routes.filter(k=>TEAM_ROUTE_OPERATIONS[k]&&allowed.has(TEAM_ROUTE_OPERATIONS[k]))});
+      add(id,{homeAllowed:allowed.has(HOME_OPERATIONS[id])&&can(auth,dashboardPermission[id],scope),routeKeys:p.routes.filter(k=>k==="tactics"?result.tacticsAccess?.view===true:TEAM_ROUTE_OPERATIONS[k]&&allowed.has(TEAM_ROUTE_OPERATIONS[k]))});
      }
     }
    }

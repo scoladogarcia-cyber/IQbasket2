@@ -2,7 +2,7 @@
 const product=(id,routes)=>Object.freeze({id,titleKey:"packages."+id+".title",home:"package-"+id.toLowerCase(),routes:Object.freeze(routes)});
 export const PACKAGE_NAVIGATION=Object.freeze([
  product("TEAMS",["team","players","games","lineups","advanced","heatmap","reports","training"]),
- product("COACHES",["training","players","games","advanced","heatmap","comparator","reports","ask"]),
+ product("COACHES",["training","players","games","advanced","heatmap","comparator","reports","ask","tactics"]),
  product("PLAYERS",["players","passport","nutrition","training","reports","player360"]),
  product("FAMILIES",["family","family-advisor","players","passport","nutrition","reports"])
 ]);
@@ -17,7 +17,7 @@ export const PACKAGE_HOME_ROUTES=Object.freeze(PACKAGE_NAVIGATION.map(p=>p.home)
  */
 export const PACKAGE_ROUTE_PREFERRED_OWNER=Object.freeze({
  lineups:"TEAMS",advanced:"TEAMS",heatmap:"TEAMS",
- comparator:"COACHES",ask:"COACHES",
+ comparator:"COACHES",ask:"COACHES",tactics:"COACHES",
  passport:"PLAYERS",nutrition:"PLAYERS",player360:"PLAYERS",
  family:"FAMILIES","family-advisor":"FAMILIES"
 });

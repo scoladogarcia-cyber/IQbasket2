@@ -46,6 +46,9 @@ export const BeneficiaryScope = Object.freeze({
 });
 
 export const EntitlementCode = Object.freeze({
+  TACTICS_BOARD: "TACTICS_BOARD",
+  TACTICS_PLAYBOOK: "TACTICS_PLAYBOOK",
+  TACTICS_INTELLIGENCE: "TACTICS_INTELLIGENCE",
   PLAYER_PROFILE: "PLAYER_PROFILE",
   GAME_HISTORY: "GAME_HISTORY",
   BASIC_STATS: "BASIC_STATS",

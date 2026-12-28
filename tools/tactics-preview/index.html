@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IQBasket Tactics · Preview local</title><link rel="stylesheet" href="../../styles/tactics-studio.css">
+<style>body{margin:0;background:#eff5f5}</style></head>
+<body><div id="studio"></div><script type="module">
+import {mountTacticsStudio} from '../../views/tactics/TacticsStudio.js';
+import {emptyWorkspace,createPlay,cloneFrame} from '../../domain/tactics/TacticsDocument.js';
+const workspace=emptyWorkspace();
+const p=createPlay('Ejemplo · spacing y lectura','half','attack');
+p.notes='Ejemplo ficticio y editable. Coloca jugadores, crea otra fase y añade alternativas.';
+const {play}=cloneFrame(p,p.frames[0].id,'Si hay espacio');
+play.frames[1].entities[0].y=5;
+play.frames[1].entities[5].x=7.8;
+play.frames[1].entities[5].y=5.1;
+workspace.plays.push(play);
+mountTacticsStudio(document.getElementById('studio'),{initialWorkspace:workspace});
+</script></body></html>
