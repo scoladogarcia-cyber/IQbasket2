@@ -267,6 +267,7 @@ export class LayoutView {
             disabled: isTrainingRestricted,
             svg: '<path d="M6 5v14"></path><path d="M18 5v14"></path><path d="M3 8v8"></path><path d="M21 8v8"></path><path d="M6 12h12"></path>'
           },
+          ...(strictSnapshot?.tacticsAccess?.view===true&&hasRolePermission(Permission.VIEW_TACTICS)?[{key:"tactics",labelKey:"tactics.nav",fallback:"Táctica",route:"tactics",svg:'<path d="M3 4h18v16H3zM12 4v16M3 9h5v6H3M21 9h-5v6h5"/>'}]:[]),
           {
             key: "nutrition",
             labelKey: "player360.nutrition.nav",

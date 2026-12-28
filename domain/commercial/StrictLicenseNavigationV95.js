@@ -23,21 +23,22 @@ export function resolveStrictLicenseAccess(snapshot) {
   const verified = snapshot?.status === "VERIFIED";
   const globalSuperadmin = verified && snapshot.globalSuperadmin === true;
   const grants = Array.isArray(snapshot?.grants) ? snapshot.grants : [];
+  const eligibleRoutes=p=>p.routes.filter(key=>key!=="tactics"||snapshot?.tacticsAccess?.view===true);
   const packages = PACKAGE_NAVIGATION.flatMap(p => {
-    if (globalSuperadmin) return [{...p, homeAllowed:true, licensedRoutes:[...p.routes]}];
+    if (globalSuperadmin) return [{...p, homeAllowed:true, licensedRoutes:eligibleRoutes(p)}];
     if (!verified) return [];
     const matching = grants.filter(g => g?.packageId === p.id && g.active === true);
     if (!matching.length) return [];
     const routes = new Set(matching.flatMap(g => Array.isArray(g.routeKeys) ? g.routeKeys : []));
     return [{...p,homeAllowed:matching.some(g=>g.homeAllowed===true),
-      licensedRoutes:p.routes.filter(key=>routes.has(key))}];
+      licensedRoutes:eligibleRoutes(p).filter(key=>routes.has(key))}];
   });
   const systemRouteKeys = Array.isArray(snapshot?.systemRouteKeys)
     ? snapshot.systemRouteKeys.filter(key=>SYSTEM_KEYS.includes(key)) : [];
   const operationalRouteKeys = verified && Array.isArray(snapshot?.operationalRouteKeys)
     ? snapshot.operationalRouteKeys.filter(key=>key==="approvals" || (key==="business" && globalSuperadmin))
     : [];
-  return {status:verified?"VERIFIED":"UNAVAILABLE",globalSuperadmin,packages,systemRouteKeys,operationalRouteKeys};
+  return {status:verified?"VERIFIED":"UNAVAILABLE",globalSuperadmin,packages,systemRouteKeys,operationalRouteKeys,tacticsAllowed:verified&&snapshot?.tacticsAccess?.view===true};
 }
 
 /**
@@ -48,7 +49,7 @@ export function resolveStrictLicenseAccess(snapshot) {
  * own home and unique features. A failed license lookup exposes no product.
  */
 export function buildStrictLicenseNavigation(groups, access) {
-  const available = new Map(groups.flatMap(g=>g.items).filter(i=>!i.disabled).map(i=>[i.key,i]));
+  const available = new Map(groups.flatMap(g=>g.items).filter(i=>!i.disabled&&(i.key!=="tactics"||access.tacticsAllowed)).map(i=>[i.key,i]));
   const used = new Set();
   const take = key => {
     if (used.has(key) || !available.has(key)) return [];

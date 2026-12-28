@@ -524,6 +524,7 @@ export class IQBasketApp {
     this.currentRoute = "dashboard";
     this.routeParams = {};
 
+    this.views.tactics?.destroy();
     this.permissionService.clear();
     DataStore.isLoaded = false;
 
@@ -794,6 +795,7 @@ export class IQBasketApp {
   }
 
   async render() {
+    this.views.tactics?.destroy();
     const appContainer = document.getElementById("app");
     if (!appContainer) return;
 
@@ -893,6 +895,12 @@ export class IQBasketApp {
       return;
     }
     switch (route) {
+      case "tactics": {
+        const host=document.getElementById(contentArea);
+        const view=await this.lazyViews.get("tactics");
+        if(host?.isConnected&&this.currentRoute==="tactics")await view.render(host,dashboardContext,strictSnapshot?.tacticsAccess);
+        break;
+      }
       case "dashboard":
         if (this.permissionService.getAuthenticatedRole() === UserRole.FAMILIA_TUTOR) {
           const familyView = await this.lazyViews.get("familyworkspace");

@@ -7,10 +7,11 @@ import {newId,normalizePlay} from './TacticsDocument.js';
 export function fromReviewedVisionClip(clip) {
   if(clip?.reviewStatus!=='approved'||clip.coordinateSystem!=='fiba-metres-v1')
     throw new Error('Vision clip must be calibrated and reviewed');
-  if(!Array.isArray(clip.frames)||!clip.frames.length)throw new Error('No reviewed frames');
+  if(!Array.isArray(clip.frames)||!clip.frames.length||clip.frames.length>80)throw new Error('No reviewed frames');
+  if(!Number.isFinite(clip.startMs)||!Number.isFinite(clip.endMs)||clip.endMs<=clip.startMs)throw Error('Invalid reviewed interval');
   const frames=clip.frames.map((frame,i)=>({
     id:newId(),title:String(i+1),durationMs:frame.durationMs,
-    entities:frame.entities.map(({roleId,type,label,x,y})=>({id:roleId,type,label,x,y})),marks:[]
+    entities:(Array.isArray(frame.entities)&&frame.entities.length<=24?frame.entities:(()=>{throw Error('Invalid reviewed entities')})()).map(({roleId,type,label,x,y})=>({id:roleId,type,label,x,y})),marks:[]
   }));
   return normalizePlay({
     id:newId(),title:clip.title,type:clip.type??'scouting',court:clip.court,

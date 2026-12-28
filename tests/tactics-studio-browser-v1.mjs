@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium,webkit} from '@playwright/test';
 const base=process.env.TACTICS_PREVIEW_URL||'http://127.0.0.1:4173/tools/tactics-preview/';
-for(const engine of [chromium,webkit]){
- const browser=await engine.launch({headless:true});
+const browsers=process.env.TACTICS_CHROMIUM_PATH?[chromium]:[chromium,webkit];
+for(const engine of browsers){
+ const browser=await engine.launch({headless:true,...(process.env.TACTICS_CHROMIUM_PATH?{executablePath:process.env.TACTICS_CHROMIUM_PATH,args:["--no-sandbox","--no-proxy-server"]}:{})});
  try {
   const page=await browser.newPage({viewport:{width:1366,height:900},acceptDownloads:true});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -43,6 +44,10 @@ for(const engine of [chromium,webkit]){
   assert.deepEqual(data.plays[1].edges.map(e=>e.condition),['Cambio','Drop']);
   await field('file').setInputFiles(file);
   await page.waitForFunction(()=>document.querySelector('[data-field=status]').textContent.includes('Biblioteca importada'));
+  const clip={schema:'iqbasket.vision.tactics-clip',version:1,clip:{reviewStatus:'approved',coordinateSystem:'fiba-metres-v1',clipId:'fixture',title:'Reviewed trace',court:'half',startMs:1000,endMs:2000,frames:[{durationMs:1000,entities:[{roleId:'off_1',type:'attacker',label:'1',x:3,y:7}]},{durationMs:1000,entities:[{roleId:'off_1',type:'attacker',label:'1',x:4,y:3}]}]}};
+  await field('file').setInputFiles({name:'vision.tactics.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(clip))});
+  await page.getByText('Evidencia Vision revisada localmente',{exact:false}).waitFor();assert.equal(await field('title').inputValue(),'Reviewed trace');
+  assert.match(await field('geometry').innerText(),/Posiciones revisadas/);
   const svgDownload=page.waitForEvent('download');await button('Exportar imagen SVG').click();
   assert.match((await svgDownload).suggestedFilename(),/\.svg$/);
   for(const width of [390,768,1366]) {

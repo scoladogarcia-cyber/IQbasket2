@@ -64,6 +64,7 @@ export function normalizePlay(raw) {
     const s=object(p.source,'source');
     const startMs=num(s.startMs,0,86_400_000,'startMs');
     result.source={kind:enumValue(s.kind,['vision'],'source kind'),clipId:id(s.clipId),startMs,endMs:num(s.endMs,startMs,86_400_000,'endMs')};
+    if(result.source.endMs<=startMs)fail('empty source interval');
   }
   return result;
 }

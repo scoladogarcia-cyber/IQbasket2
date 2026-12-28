@@ -66,3 +66,6 @@ Continue the ongoing basketball tactical-analysis / IQBasket Vision work using t
 
 ## Verification at initial handoff
 Eight domain tests passed locally on Node 24. Syntax checks passed for the editor and browser test. The local execution environment has no working browser binary, so Chromium/WebKit validation was prepared but not completed locally. No production data was consulted or changed.
+
+## Integration checkpoint (28 Dec 2026)
+See [IQBASKET_TACTICS_V1_INTEGRATION_STATUS.md](IQBASKET_TACTICS_V1_INTEGRATION_STATUS.md) for the actual pre-production implementation, audits, tests and remaining release gates.
