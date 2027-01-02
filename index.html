@@ -40,7 +40,7 @@
   -->
   <script>
     (() => {
-      const embedded = '__IQBASKET_BUILD_RELEASE__';
+      const embedded = '__IQBASKET_RELEASE_VALUE__';
       const buildRelease = embedded.startsWith('__IQBASKET_') ? null : embedded;
       let stale = false;
       window.__IQBASKET_BUILD_RELEASE__ = buildRelease;

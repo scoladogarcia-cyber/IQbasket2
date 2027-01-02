@@ -78,7 +78,7 @@ jobs:
             echo "Absolute /assets paths would break the GitHub Pages project path."
             exit 1
           fi
-          if grep -q '__IQBASKET_BUILD_RELEASE__' dist/index.html; then
+          if grep -q '__IQBASKET_RELEASE_VALUE__' dist/index.html; then
             echo "Build release placeholder was not stamped."
             exit 1
           fi
