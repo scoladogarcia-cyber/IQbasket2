@@ -55,6 +55,12 @@ try{
   await page.evaluate(()=>window.allowed=false);
   await page.locator("[data-mi-target]").selectOption("g0");
   assert.equal(await page.locator("[data-mi-save]").isDisabled(),true);
+  await page.evaluate(data=>{window.allowed=true;window.mount(data);},buildMatchIntelligence(games,stats,[]));
+  assert.match(await page.locator("#coach").innerText(),/Defensa aproximada/);
+  assert.match(await page.locator("#coach").innerText(),/Balance aproximado/);
+  assert.doesNotMatch(await page.locator("#coach").innerText(),/N\/D/);
+  const proxySizes=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,visual:visualViewport.width}));
+  assert.ok(proxySizes.scroll<=width+1&&Math.abs(proxySizes.visual-width)<=2,JSON.stringify(proxySizes));
   assert.deepEqual(errors,[]);
   console.log("MATCH_INTELLIGENCE_V104_BROWSER_OK",width);
   await context.close();

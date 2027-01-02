@@ -1,6 +1,6 @@
 /** Scoped read adapter for four dashboards. Existing RLS/RPCs are authoritative.
  * No writes, no unscoped fallbacks, no automatic linking of player identities. */
-import {buildMatchIntelligence} from "../../domain/stats/MatchIntelligenceV104.js";
+import {buildMatchIntelligence,RECORDED_OPPONENT_ACTIONS} from "../../domain/stats/MatchIntelligenceV104.js";
 import { IndividualProgressService } from "./IndividualProgressService.js";
 import {strictPackagePlayersV95} from "../../domain/commercial/StrictRouteScopeV95.js";
 import { individualProgress } from "../../domain/commercial/IndividualProgressV94.js";
@@ -85,9 +85,21 @@ export class PackageDashboardService {
    }
   }catch{aggregates.length=0;}
   if(!authorized())return null;
-  const raw=stats??await this.gameRows("player_game_stats","*",games);
+  const [raw,events]=await Promise.all([
+   stats??this.gameRows("player_game_stats","*",games),
+   this.opponentRecordedRows(ids).catch(()=>[])
+  ]);
   if(!authorized())return null;
-  return buildMatchIntelligence(games,raw,aggregates);
+  return buildMatchIntelligence(games,raw,aggregates,events);
+ }
+ /** Only opponent aggregate event fields; no teammate identities are read. */
+ async opponentRecordedRows(ids){
+  const events=[];
+  for(let i=0;i<ids.length;i+=100){
+   const batch=ids.slice(i,i+100);
+   events.push(...await allPages(()=>this.client.from("game_events").select("id,game_id,action_type,points").in("game_id",batch).in("action_type",RECORDED_OPPONENT_ACTIONS).order("id")));
+  }
+  return events;
  }
  /** Global directory only after backend-confirmed superadmin; RLS remains active.
   * Preference is server-owned, never a public hardcoded player identity. */

@@ -11,8 +11,18 @@ const wrap=(body,profile)=>style+`<section class="iq-match104" data-match-intell
 function evidence(model,locale,{print=false}={}){
  const c=matchCopy(locale),s=model.summary,fmt=v=>f(v,locale);
  const rows=model.rows.filter(r=>r.finished);
- const df=(key)=>[c[key],fmt(s.ownFactors?.[key]),fmt(s.rivalFactors?.[key])];
- const factorTable=table([c.factors,c.own,c.rival],["efg","tov","orb","ftr"].map(df));
+ const includeRival=s.rivalCount>0;
+ const factorKeys=["efg","tov","orb","ftr"].filter(k=>Number.isFinite(s.ownFactors?.[k])||Number.isFinite(s.rivalFactors?.[k]));
+ const factorTable=factorKeys.length?table(includeRival?[c.factors,c.own,c.rival]:[c.factorsOwn,c.own],factorKeys.map(k=>[c[k],fmt(s.ownFactors?.[k]),...(includeRival?[fmt(s.rivalFactors?.[k])]:[])])):"";
+ const rec=s.recorded||{},recItems=[[c.recordedOwnOrb,rec.ownOrb,"%",rec.ownOrbCount],[c.recordedRivalOrb,rec.rivalOrb,"%",rec.rivalOrbCount],[c.recordedTov,rec.rivalTurnovers,"",rec.turnoverCount]].filter(([,v])=>Number.isFinite(v));
+ const recorded=recItems.length?`<div class="mi-note"><h3>${esc(c.recordedTitle)}</h3><div class="mi-grid">${recItems.map(([label,value,suffix,n])=>tile(label+` · n=${n}`,value,locale,suffix)).join("")}</div><p>${esc(c.recordedNote)}</p></div>`:"";
+ const proxyOnly=s.pairCount===0&&s.ownCount>0;
+ const proxyDefense=s.rivalCount===0&&s.ownCount>0;
+ const paceValue=s.pace40??s.ownPace40,netValue=s.net??s.netProxy;
+ const metrics=[[s.pace40!==null?c.pace:c.paceProxy,paceValue],[c.ortg,s.ortg],[proxyDefense?c.defenseProxy:c.drtg,proxyDefense?s.defenseProxy:s.drtg],[s.net!==null?c.net:c.netProxy,netValue],[c.ppp,s.ortg===null?null:s.ortg/100,"",2]];
+ if(s.pace40!==null)metrics.splice(1,0,[c.ownPace,s.ownPace40]);
+ const metricTiles=metrics.filter(([,v])=>Number.isFinite(v)).map(([label,v,suffix="",digits=1])=>tile(label,v,locale,suffix,digits)).join("");
+ const defenseOf=r=>proxyDefense?r.defenseProxy:r.drtg,netOf=r=>proxyOnly?r.netProxy:r.net;
  const paired=s.pairCount>0?["efg","tov","orb","ftr"].filter(k=>Number.isFinite(s.pairedOwnFactors?.[k])&&Number.isFinite(s.pairedRivalFactors?.[k])).map(k=>{
   const delta=s.pairedOwnFactors[k]-s.pairedRivalFactors[k];return `<li>${esc(c[k])}: ${esc(fmt(s.pairedOwnFactors[k]))} / ${esc(fmt(s.pairedRivalFactors[k]))} · Δ ${delta>0?"+":""}${esc(fmt(delta))}</li>`;
  }).join(""):"";
@@ -20,10 +30,10 @@ function evidence(model,locale,{print=false}={}){
  if(s.pairCount&&Number.isFinite(s.pairedOwnFactors?.efg)&&Number.isFinite(s.pairedRivalFactors?.efg))suggestions.push(s.pairedOwnFactors.efg<s.pairedRivalFactors.efg?c.shotReview:c.shotKeep);
  if(s.pairCount&&Number.isFinite(s.pairedOwnFactors?.tov)&&Number.isFinite(s.pairedRivalFactors?.tov)&&s.pairedOwnFactors.tov>s.pairedRivalFactors.tov)suggestions.push(c.ballReview);
  if(s.pairCount&&Number.isFinite(s.pairedOwnFactors?.orb)&&Number.isFinite(s.pairedRivalFactors?.orb)&&s.pairedOwnFactors.orb<s.pairedRivalFactors.orb)suggestions.push(c.reboundReview);
- const recent=rows.filter(r=>r.ortg!==null||r.drtg!==null).slice(-8),max=Math.max(1,...recent.flatMap(r=>[r.ortg??0,r.drtg??0]));
- const bars=recent.length?`<div class="mi-bars">${recent.map(r=>`<div><small>${esc(r.date)} · ${esc(r.opponent)}: ${esc(fmt(r.ortg))} / ${esc(fmt(r.drtg))}</small>${[r.ortg,r.drtg].map((v,i)=>v===null?"":`<div class="mi-track" aria-hidden="true"><div class="mi-fill ${i?"rival":""}" style="width:${100*v/max}%"></div></div>`).join("")}</div>`).join("")}</div>`:"";
- const detail=table([c.date,c.opponent,c.score,c.ownPace,c.ortg,c.drtg,c.net],rows.map(r=>[r.date,r.opponent,`${fmt(r.points)}–${fmt(r.against)}`,fmt(r.ownPace40),fmt(r.ortg),fmt(r.drtg),fmt(r.net)]));
- return `<h2>${esc(c.title)}</h2><p>${esc(c.coverage)}: ${esc(c.own)} ${s.ownCount}/${s.games} · ${esc(c.rival)} ${s.rivalCount}/${s.games} · ${esc(c.paired)} ${s.pairCount}/${s.games}</p><div class="mi-grid">${tile(c.pace,s.pace40,locale)}${tile(c.ownPace,s.ownPace40,locale)}${tile(c.ortg,s.ortg,locale)}${tile(c.drtg,s.drtg,locale)}${tile(c.net,s.net,locale)}${tile(c.ppp,s.ortg===null?null:s.ortg/100,locale,"",2)}</div>${s.ownCount>s.pairCount?`<div class="mi-note"><h3>${esc(c.proxyTitle)}</h3><div class="mi-grid">${tile(c.proxy,s.defenseProxy,locale)}</div><p>${esc(c.proxyNote)}</p></div>`:""}${s.ownCount||s.rivalCount?factorTable:`<p>${esc(c.noEvidence)}</p>`}${bars}${paired?`<details ${print?"open":""}><summary>${esc(c.paired)} · n=${s.pairCount}</summary><ul>${paired}</ul></details>`:""}${suggestions.length?`<div class="mi-note"><h3>${esc(c.focus)}</h3><ul>${suggestions.map(v=>`<li>${esc(v)}</li>`).join("")}</ul></div>`:""}${print?detail:`<details><summary>${esc(c.details)}</summary>${detail}</details>`}<p class="mi-note">${esc(c.coachHint)}</p><small>${esc(c.method)}</small>`;
+ const recent=rows.filter(r=>r.ortg!==null||defenseOf(r)!==null).slice(-8),max=Math.max(1,...recent.flatMap(r=>[r.ortg??0,defenseOf(r)??0]));
+ const bars=recent.length?`<div class="mi-bars">${recent.map(r=>`<div><small>${esc(r.date)} · ${esc(r.opponent)}: ${esc(fmt(r.ortg))} / ${esc(fmt(defenseOf(r)))}</small>${[r.ortg,defenseOf(r)].map((v,i)=>v===null?"":`<div class="mi-track" aria-hidden="true"><div class="mi-fill ${i?"rival":""}" style="width:${100*v/max}%"></div></div>`).join("")}</div>`).join("")}</div>`:"";
+ const detail=table([c.date,c.opponent,c.score,c.ownPace,c.ortg,proxyDefense?c.defenseProxy:c.drtg,proxyOnly?c.netProxy:c.net],rows.map(r=>[r.date,r.opponent,`${fmt(r.points)}–${fmt(r.against)}`,fmt(r.ownPace40),fmt(r.ortg),fmt(defenseOf(r)),fmt(netOf(r))]));
+ return `<h2>${esc(c.title)}</h2><p>${esc(c.coverage)}: ${esc(c.own)} ${s.ownCount}/${s.games} · ${esc(c.rival)} ${s.rivalCount}/${s.games} · ${esc(c.paired)} ${s.pairCount}/${s.games}</p><div class="mi-grid">${metricTiles}</div>${s.ownCount>s.pairCount?`<div class="mi-note"><h3>${esc(c.proxyTitle)}</h3>${!proxyDefense?`<div class="mi-grid">${tile(c.proxy,s.defenseProxy,locale)}</div>`:""}<p>${esc(c.proxyNote)}</p></div>`:""}${s.rivalCount<s.games?`<p class="mi-note">${esc(c.missingRival)}</p>`:""}${factorTable||`<p>${esc(c.noEvidence)}</p>`}${recorded}${proxyDefense&&recent.length?`<small>${esc(c.approxTrend)}</small>`:""}${bars}${paired?`<details ${print?"open":""}><summary>${esc(c.paired)} · n=${s.pairCount}</summary><ul>${paired}</ul></details>`:""}${suggestions.length?`<div class="mi-note"><h3>${esc(c.focus)}</h3><ul>${suggestions.map(v=>`<li>${esc(v)}</li>`).join("")}</ul></div>`:""}${print?detail:`<details><summary>${esc(c.details)}</summary>${detail}</details>`}<p class="mi-note">${esc(c.coachHint)}</p><small>${esc(c.method)}</small>`;
 }
 export function renderMatchReport(model,locale="es"){return wrap(evidence(model,locale,{print:true}),"report");}
 export function renderTeamMatchIntelligence(model,locale="es",{coach=false}={}){

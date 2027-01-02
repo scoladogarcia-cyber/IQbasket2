@@ -43,14 +43,28 @@ function factor(s,o){
  if(!s)return null;
  return {efg:div(s.fgm+0.5*s.m3,s.fga,100),tov:div(s.tov,s.fga+0.44*s.fta+s.tov,100),orb:o?div(s.or,sum([s.or,o.dr]),100):null,ftr:div(s.fta,s.fga,100)};
 }
-export function matchEvidence(game,rows=[],aggregate=null){
- const base={id:id(game.id),date:dateOf(game),opponent:String(game.opponent??game.opponent_name??""),regulation:regMinutes(game),duration:gameMinutes(game),finished:isFinishedGame(game),scheduled:["SCHEDULED","READY"].includes(String(game.play_state??"").toUpperCase()),points:scoreFor(game),against:scoreAgainst(game),own:null,rival:null,ownPoss:null,rivalPoss:null,pace40:null,ownPace40:null,ortg:null,drtg:null,net:null,ownFactors:null,rivalFactors:null};
+/** Recorded opponent events can establish counts, but not unrecorded misses
+ * or complete rebounding coverage. Require scoreboard reconciliation and
+ * unique persisted event identities; absence of a category is unknown. */
+export const RECORDED_OPPONENT_ACTIONS=Object.freeze(["opp_pts","opp_points","opp_fg2_made","opp_fg3_made","opp_ft_made","opp_oreb","opp_dreb","opp_tov"]);
+function opponentRecorded(game,events){
+ const relevant=events.filter(e=>id(e.game_id??e.gameId)===id(game.id)&&RECORDED_OPPONENT_ACTIONS.includes(String(e.action_type??"").toLowerCase()));
+ const keys=relevant.map(e=>id(e.id));
+ if(!relevant.length||keys.some(k=>!k)||new Set(keys).size!==keys.length)return null;
+ const scoring=relevant.filter(e=>["opp_pts","opp_points","opp_fg2_made","opp_fg3_made","opp_ft_made"].includes(String(e.action_type).toLowerCase()));
+ const points=scoring.map(e=>{const code=String(e.action_type).toLowerCase(),pts=number(e.points);return ["opp_pts","opp_points"].includes(code)?pts:code==="opp_fg2_made"?2:code==="opp_fg3_made"?3:1;});
+ if(!points.length||points.some(v=>![1,2,3].includes(v))||sum(points)!==scoreAgainst(game))return null;
+ const observed=k=>relevant.filter(e=>String(e.action_type).toLowerCase()===k).length||null;
+ return {or:observed("opp_oreb"),dr:observed("opp_dreb"),tov:observed("opp_tov"),m2:points.filter(v=>v===2).length,m3:points.filter(v=>v===3).length,ftm:points.filter(v=>v===1).length};
+}
+export function matchEvidence(game,rows=[],aggregate=null,events=[]){
+ const base={id:id(game.id),date:dateOf(game),opponent:String(game.opponent??game.opponent_name??""),regulation:regMinutes(game),duration:gameMinutes(game),finished:isFinishedGame(game),scheduled:["SCHEDULED","READY"].includes(String(game.play_state??"").toUpperCase()),points:scoreFor(game),against:scoreAgainst(game),own:null,rival:null,ownPoss:null,rivalPoss:null,pace40:null,ownPace40:null,ortg:null,drtg:null,net:null,ownFactors:null,rivalFactors:null,recorded:null,defenseProxy:null,netProxy:null};
  if(!base.finished||game.capture_detail==="RESULT_ONLY"||!Number.isFinite(base.points)||!Number.isFinite(base.against)||base.points<0||base.against<0)return base;
  const own=ownBox(rows.filter(r=>id(r.game_id??r.gameId)===base.id),game);
  const rival=aggregate&&id(aggregate.game_id)===base.id?rivalBox(aggregate,game):null;
  const ownPoss=own?possession(own):null,rivalPoss=rival?possession(rival):null;
- const ortg=div(base.points,ownPoss,100),drtg=div(base.against,rivalPoss,100);
- return {...base,own,rival,ownPoss,rivalPoss,ortg,drtg,net:ortg!==null&&drtg!==null?ortg-drtg:null,ownPace40:div(ownPoss,base.duration,40),pace40:ownPoss!==null&&rivalPoss!==null?div((ownPoss+rivalPoss)/2,base.duration,40):null,ownFactors:factor(own,rival),rivalFactors:factor(rival,own)};
+ const ortg=div(base.points,ownPoss,100),drtg=div(base.against,rivalPoss,100),defenseProxy=div(base.against,ownPoss,100);
+ return {...base,own,rival,ownPoss,rivalPoss,ortg,drtg,defenseProxy,netProxy:ortg!==null&&defenseProxy!==null?ortg-defenseProxy:null,recorded:opponentRecorded(game,events),net:ortg!==null&&drtg!==null?ortg-drtg:null,ownPace40:div(ownPoss,base.duration,40),pace40:ownPoss!==null&&rivalPoss!==null?div((ownPoss+rivalPoss)/2,base.duration,40):null,ownFactors:factor(own,rival),rivalFactors:factor(rival,own)};
 }
 function rate(rows,pts,poss){return rows.length?div(sum(rows.map(r=>r[pts])),sum(rows.map(r=>r[poss])),100):null;}
 export function summarizeMatches(rows){
@@ -63,13 +77,21 @@ export function summarizeMatches(rows){
  const of=factor(o,null),vf=factor(v,null);
  if(of&&pair.length)of.orb=div(op.or,sum([op.or,vp.dr]),100);
  if(vf&&pair.length)vf.orb=div(vp.or,sum([vp.or,op.dr]),100);
- return {defenseProxy:rate(own,"against","ownPoss"),games:rows.filter(r=>r.finished).length,ownCount:own.length,rivalCount:rival.length,pairCount:pair.length,ortg:rate(own,"points","ownPoss"),drtg:rate(rival,"against","rivalPoss"),net:pairO!==null&&pairD!==null?pairO-pairD:null,pace40:pace(pair,r=>(r.ownPoss+r.rivalPoss)/2),ownPace40:pace(own,r=>r.ownPoss),ownFactors:of,rivalFactors:vf,pairedOwnFactors:factor(op,vp),pairedRivalFactors:factor(vp,op)};
+ // Rebound shares use the same subset per denominator, and remain labeled
+ // as recorded-event estimates independently of complete paired box scores.
+ const rec=rows.filter(r=>r.recorded&&r.ownPoss!==null);
+ const observedShare=(ownKey,rivalKey)=>{const subset=rec.filter(r=>Number.isFinite(r.recorded[rivalKey]));const a=sum(subset.map(r=>r.own[ownKey])),b=sum(subset.map(r=>r.recorded[rivalKey]));return {own:a,rival:b,n:subset.length};};
+ const oShare=observedShare("or","dr"),rShare=observedShare("dr","or");
+ const losses=rec.filter(r=>Number.isFinite(r.recorded.tov));
+ const recorded={games:rec.length,ownOrb:div(oShare.own,sum([oShare.own,oShare.rival]),100),ownOrbCount:oShare.n,rivalOrb:div(rShare.rival,sum([rShare.own,rShare.rival]),100),rivalOrbCount:rShare.n,rivalTurnovers:losses.length?sum(losses.map(r=>r.recorded.tov)):null,turnoverCount:losses.length};
+ const defenseProxy=rate(own,"against","ownPoss"),attack=rate(own,"points","ownPoss");
+ return {recorded,netProxy:attack!==null&&defenseProxy!==null?attack-defenseProxy:null,defenseProxy,games:rows.filter(r=>r.finished).length,ownCount:own.length,rivalCount:rival.length,pairCount:pair.length,ortg:rate(own,"points","ownPoss"),drtg:rate(rival,"against","rivalPoss"),net:pairO!==null&&pairD!==null?pairO-pairD:null,pace40:pace(pair,r=>(r.ownPoss+r.rivalPoss)/2),ownPace40:pace(own,r=>r.ownPoss),ownFactors:of,rivalFactors:vf,pairedOwnFactors:factor(op,vp),pairedRivalFactors:factor(vp,op)};
 }
-export function buildMatchIntelligence(games=[],stats=[],aggregates=[]){
+export function buildMatchIntelligence(games=[],stats=[],aggregates=[],events=[]){
  const unique=new Set(),dupes=new Set(),map=new Map();
  for(const a of aggregates){const k=id(a.game_id);if(map.has(k))dupes.add(k);else map.set(k,a);}
  const rows=[];
- for(const g of games){const k=id(g.id);if(!k||unique.has(k))throw Error("MATCH_INTELLIGENCE_DUPLICATE_GAME");unique.add(k);rows.push(matchEvidence(g,stats,dupes.has(k)?null:map.get(k)));}
+ for(const g of games){const k=id(g.id);if(!k||unique.has(k))throw Error("MATCH_INTELLIGENCE_DUPLICATE_GAME");unique.add(k);rows.push(matchEvidence(g,stats,dupes.has(k)?null:map.get(k),events));}
  rows.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  return {rows,summary:summarizeMatches(rows)};
 }

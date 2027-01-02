@@ -56,7 +56,7 @@ export async function loadAuthorizedFinalGameReport({ supabase, dataStore, auth,
     try{
       if(await reportReadDeadline(()=>new PackageAccessService(client,auth).has("TEAMS",gameContext,null,{internalReview:true}),4000)&&mayRead()){
         const {data:raw,error}=await reportReadDeadline(()=>client.from("player_game_stats").select("*").eq("game_id",gameId),5000);
-        if(!error&&Array.isArray(raw)&&raw.length===stats.length&&raw.every(r=>allowed.has(String(r.player_id)))&&mayRead())matchIntelligence=buildMatchIntelligence([game],raw,aggregate?[aggregate]:[]);
+        if(!error&&Array.isArray(raw)&&raw.length===stats.length&&raw.every(r=>allowed.has(String(r.player_id)))&&mayRead())matchIntelligence=buildMatchIntelligence([game],raw,aggregate?[aggregate]:[],eventsAvailable?events:[]);
       }
     }catch{/* Optional analytics, do not block existing PDF */}
   }

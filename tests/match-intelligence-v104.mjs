@@ -19,6 +19,26 @@ near(s.ortg,6000/58.8);near(s.drtg,5000/58.4);near(s.net,6000/58.8-5000/58.4);ne
 near(s.ownFactors.efg,45);near(s.ownFactors.tov,100*10/68.8);near(s.ownFactors.orb,100*10/27);near(s.ownFactors.ftr,40);
 const missing=buildMatchIntelligence(games,stats,[]);assert.equal(missing.summary.net,null);assert.equal(missing.summary.drtg,null);assert.equal(missing.summary.pace40,null);assert.equal(missing.summary.ownCount,6);
 near(missing.summary.defenseProxy,5000/58.8);near(ownScenarioReference(missing,"g6").pace,58.8);assert.equal(ownScenarioReference(missing,"g2"),null);
+// A closed, reconciled score plus observed opponent rebounds/losses is enough
+// to recover recorded rebound shares, not opponent shot attempts/ratings.
+const events=[
+ ...Array.from({length:25},(_,i)=>({id:"point-"+i,game_id:"g0",action_type:"opp_pts",points:2})),
+ ...Array.from({length:17},(_,i)=>({id:"dr-"+i,game_id:"g0",action_type:"opp_dreb",points:0})),
+ ...Array.from({length:8},(_,i)=>({id:"or-"+i,game_id:"g0",action_type:"opp_oreb",points:0})),
+ ...Array.from({length:12},(_,i)=>({id:"tov-"+i,game_id:"g0",action_type:"opp_tov",points:0}))
+];
+const pbp=buildMatchIntelligence(games,stats,[],events);
+assert.equal(pbp.summary.rivalCount,0);assert.equal(pbp.summary.pairCount,0);
+assert.equal(pbp.summary.net,null);near(pbp.summary.netProxy,1000/58.8);
+near(pbp.summary.recorded.ownOrb,100*10/27);near(pbp.summary.recorded.rivalOrb,100*8/23);
+assert.equal(pbp.summary.recorded.games,1);assert.equal(pbp.summary.recorded.ownOrbCount,1);assert.equal(pbp.summary.recorded.rivalTurnovers,12);
+const pbpHtml=renderTeamMatchIntelligence(pbp,"es");
+assert.match(pbpHtml,/Defensa aproximada/);assert.match(pbpHtml,/Balance aproximado/);assert.match(pbpHtml,/Rebotes y pérdidas registrados/);assert.match(pbpHtml,/n=1/);
+assert.doesNotMatch(pbpHtml,/N\/D/,"All own metrics may be shown without an empty N/D opponent column");
+assert.equal(buildMatchIntelligence(games,stats,[],events.slice(1)).summary.recorded.games,0,"Incomplete score is not a trusted event sample");
+assert.equal(buildMatchIntelligence(games,stats,[],[...events,events[0]]).summary.recorded.games,0,"Duplicate PBP does not inflate counts");
+assert.equal(buildMatchIntelligence(games,stats,[],events.filter(e=>e.action_type!=="opp_tov")).summary.recorded.rivalTurnovers,null,"Absence of a category is not zero");
+assert.equal(buildMatchIntelligence(games,stats,[],events.map(e=>({...e,game_id:"wrong"}))).summary.recorded.games,0,"Other games cannot contaminate the sample");
 const mismatch=matchEvidence(games[0],stats,{...aggregates[0],opp_fg_attempted:0});assert.equal(mismatch.rivalPoss,null);
 assert.equal(matchEvidence(games[0],stats.map(r=>r.game_id==="g0"&&r.player_id==="p0"?{...r,turnovers:null}:r),aggregates[0]).ownPoss,null);
 assert.equal(matchEvidence(games[0],stats.filter(r=>r.player_id!=="p0"),aggregates[0]).ownPoss,null);
