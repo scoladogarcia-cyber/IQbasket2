@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {totals,phaseAt,similarity,releaseDuration,validateExport,shotAt} from "../features/motion-shots/replay-model.mjs";
+const metrics={torso_tilt:3,elbow_r:170,knee_r:165};
+const samples={torso_tilt:3,elbow_r:3,knee_r:3};
+const phase=(key,time)=>({key,time,source:key==="load"?"flexion_observada":"separacion_estimada",metrics,samples});
+const a={id:"a",number:1,window:[0,5],release:2,arrival:4,outcome:"made",phases:[phase("load",.1),phase("release",.2),phase("follow",.3)]};
+const b={...a,id:"b",number:2,window:[6,11],release:8,arrival:10,outcome:"missed"};
+const s={video:{width:1280,height:720,timestamps:Array.from({length:12},(_,i)=>i/10),sha256:"a".repeat(64)},analysis:{attempts:[a,b]}};
+assert.equal(totals(s,.3).percentage,null);assert.equal(totals(s,.4).percentage,100);assert.equal(totals(s).percentage,50);
+assert.equal(shotAt(s,.7).id,"b");assert.equal(phaseAt(a,s,.4),"Finalizado");
+assert.equal(similarity(a,b).value,100);assert.equal(similarity(a,a),null);assert.equal(similarity(a,{...b,phases:[]}),null);
+assert.equal(releaseDuration(a),.1);assert.equal(releaseDuration({...a,phases:[]}),null);
+assert.equal(validateExport({schema:"iqbasket.shotlab.studio-export/1",session:s}),s);
+assert.throws(()=>validateExport({schema:"wrong",session:s}));
+console.log("Replay model: OK");
