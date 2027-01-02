@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import {chromium,webkit} from "playwright-core";
+import {build} from "esbuild";
+import {buildMatchIntelligence} from "../domain/stats/MatchIntelligenceV104.js";
+import {renderTeamMatchIntelligence,renderPersonalMatchIntelligence} from "../views/commercial/MatchIntelligenceV104View.js";
+import {fixture} from "./match-intelligence-v104.mjs";
+const {games,stats,aggregates,snapshot}=fixture();
+const model=buildMatchIntelligence(games,stats,aggregates);
+const finished=buildMatchIntelligence(games.map(g=>g.id==="g6"?{...g,play_state:"FINISHED",team_score:60,opponent_score:50}:g),[...stats,...stats.filter(r=>r.game_id==="g0").map(r=>({...r,game_id:"g6"}))],[...aggregates,{...aggregates[0],game_id:"g6"}]);
+const bundle=await build({stdin:{contents:'export {renderTeamMatchIntelligence,bindMatchSimulator,renderPersonalMatchIntelligence} from "./views/commercial/MatchIntelligenceV104View.js";',resolveDir:process.cwd()},bundle:true,format:"esm",platform:"browser",write:false});
+const engine=process.env.IQ_BROWSER_ENGINE==="webkit"?webkit:chromium;
+const browser=await engine.launch({executablePath:process.env.IQ_CHROMIUM||undefined,headless:true,...(engine===chromium?{args:["--no-sandbox"]}:{})});
+try{
+ for(const width of [390,1100]){
+  const context=await browser.newContext({viewport:{width,height:820},isMobile:width===390,hasTouch:width===390});
+  const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await page.route("**/module.js",r=>r.fulfill({contentType:"application/javascript",body:bundle.outputFiles[0].text}));
+  await page.route("**/match",r=>r.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main style="width:100%;max-width:950px;margin:auto"><div id="coach"></div><div id="player"></div><div id="family"></div></main>'}));
+  await page.goto("http://iqbasket.test/match");
+  await page.evaluate(async({model,snapshot,finished})=>{
+   const m=await import("/module.js");window.verified=true;window.allowed=true;
+   window.mount=(data)=>{document.querySelector("#coach").innerHTML=m.renderTeamMatchIntelligence(data,"es",{coach:true});m.bindMatchSimulator(document.querySelector("#coach"),data,{storage:localStorage,storageKey:"v104-test-user-team-season",authorize:()=>window.allowed,verifyScheduled:async()=>window.verified});};
+   window.mount(model);window.finishedModel=finished;
+   document.querySelector("#player").innerHTML=m.renderPersonalMatchIntelligence(snapshot,{},"es");
+   document.querySelector("#family").innerHTML=m.renderPersonalMatchIntelligence(snapshot,{},"es",{family:true});
+  },{model,snapshot,finished});
+  await page.locator("[data-mi-simulator] summary").click();
+  await page.locator("[data-mi-target]").selectOption("g6");
+  await page.locator("[data-mi-reference]").click();
+  assert.match(await page.locator("[data-mi-output]").innerText(),/Total estimado/);
+  await page.locator('[data-mi-input="pace"]').fill("64");
+  await page.locator('[data-mi-input="attack"]').fill("90");
+  await page.locator('[data-mi-input="defense"]').fill("75");
+  assert.match(await page.locator("[data-mi-output]").innerText(),/105,6/);
+  assert.equal(await page.locator("[data-mi-save]").isEnabled(),true);
+  await page.evaluate(()=>window.verified=false);
+  await page.locator("[data-mi-save]").click();
+  await page.getByText("No se pudo guardar en este dispositivo.").waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.evaluate(()=>window.verified=true);
+  await page.locator("[data-mi-save]").click();
+  await page.getByText("Previsión guardada en este dispositivo.").waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.length),1);
+  assert.doesNotMatch(await page.locator("#family").innerText(),/Rival A|Net Rating|simulación|Puntos \/ 40/);
+  assert.match(await page.locator("#player").innerText(),/Puntos \/ 40/);
+  assert.equal(await page.locator("#family [data-mi-input], #player [data-mi-input]").count(),0);
+  const sizes=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,visual:visualViewport.width}));
+  assert.ok(sizes.scroll<=width+1&&Math.abs(sizes.visual-width)<=2,JSON.stringify(sizes));
+  if(process.env.IQ_MATCH_SCREENSHOT&&width===390)await page.screenshot({path:process.env.IQ_MATCH_SCREENSHOT,fullPage:true});
+  await page.evaluate(()=>window.mount(window.finishedModel));
+  await page.locator("[data-mi-simulator] summary").click();
+  await page.locator("[data-mi-target]").selectOption("g6");
+  assert.match(await page.locator("[data-mi-review]").innerText(),/Contraste con resultado real/);
+  assert.equal(await page.locator("[data-mi-save]").isDisabled(),true);
+  await page.evaluate(()=>window.allowed=false);
+  await page.locator("[data-mi-target]").selectOption("g0");
+  assert.equal(await page.locator("[data-mi-save]").isDisabled(),true);
+  assert.deepEqual(errors,[]);
+  console.log("MATCH_INTELLIGENCE_V104_BROWSER_OK",width);
+  await context.close();
+ }
+}finally{await browser.close();}

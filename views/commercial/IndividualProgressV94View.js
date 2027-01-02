@@ -1,4 +1,5 @@
 /** Accessible, responsive individual history view. Filtering is over authorized rows only. */
+import {renderPersonalMatchIntelligence} from "./MatchIntelligenceV104View.js";
 import {familyDashboardModel} from "../../domain/commercial/FamilyDashboardV103.js";
 import {familyCopy,familyMetricExplanation} from "../../locales/familyDashboardV103.js";
 import {familyStyles,renderFamilyHero,renderFamilyGuide,renderFamilyHalves,renderFamilyNav,familyScreen,bindFamilyDashboard,familyReportPermission} from "./FamilyDashboardV103View.js";
@@ -61,6 +62,7 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   const family=profile==="FAMILIES",fc=familyCopy(locale),familyOptions=family?{copy:fc,explain:key=>familyMetricExplanation(key,locale)}:false;
   const selection={seasonId:state.seasonId,teamSeasonId:state.teamSeasonId,from:state.from,to:state.to};
   const fm=family?familyDashboardModel(snapshot,selection):null;
+  const matchIntel=renderPersonalMatchIntelligence(snapshot,selection,locale,{family});
   const explanation=family?`<p class="iq-pd-note">${esc(fc.detailIntro)}</p><p class="iq-pd-note">${esc(familyMetricExplanation(state.metric,locale))}</p>`:"";
   const detailed=`  <div class="iq-pd-card"><h2>${t("title")}</h2>${explanation}<div class="progress-controls"><label>${t("metric")}<select data-progress-metric>${options(state.metric,metrics.map(k=>[k,copy[k]]))}</select></label><label>${t("cumulative")}<select data-progress-mode>${options(state.cumulative?"total":"per",[["total",copy.cumulative],["per",copy.perGame]])}</select></label></div>${second?`<p class="iq-pd-note">${t("compareNote")}</p>`:""}${latest?`<p class="iq-pd-note"><strong>${esc(latestLabel)} · ${esc(latest.date)}${latest.opponent?" · "+esc(latest.opponent):""}: ${fmt(latest[state.metric])} ${t(state.metric)}</strong>${state.cumulative?" · "+t("cumulative")+": "+fmt(accumulated.at(-1)?.value):""}</p>`:""}${plot(allSeries,labels)}
   <details><summary>${t("data")}</summary>${table([copy.date,copy[state.metric],copy.cumulative],raw.map((r,i)=>[r.date+(r.opponent?" · "+r.opponent:""),r[state.metric],accumulated[i]?.value]))}</details></div>
@@ -73,12 +75,13 @@ export function mountIndividualProgress(root,snapshot,{locale="es",state={},fiel
   root.innerHTML=css+(family?familyStyles:"")+`<section class="iq-progress"><div class="iq-pd-card"><h2>${t("title")}</h2><p class="iq-pd-note">${t("scope")}</p><form class="iq-pd-filters" data-progress-form><label>${t("season")}<select name="seasonId">${options(state.seasonId,[["",copy.all],...seasons.map(s=>[s.id,s.name])])}</select></label><label>${t("team")}<select name="teamSeasonId">${options(state.teamSeasonId,[["",copy.allTeams],...contexts().map(s=>[s.team_season_id,s.team_name+(state.seasonId?"":" · "+s.season_name)])])}</select></label><label>${t("compare")}<select name="compareId" ${!state.seasonId?"disabled":""}>${options(state.compareId,[["",copy.none],...seasons.filter(s=>s.id!==state.seasonId).map(s=>[s.id,s.name])])}</select></label><label>${t("from")}<input type="date" name="from" value="${esc(state.from)}"></label><label>${t("to")}<input type="date" name="to" value="${esc(state.to)}"></label>${renderPeriodPresetsV95(locale,state.from,state.to,Boolean(comparable))}<button type="submit">${t("apply")}</button></form>${error?`<p role="alert">${esc(error)}</p>`:""}<p class="iq-pd-note">${esc(a.selected.flatMap(s=>s.teams).filter((v,i,x)=>x.indexOf(v)===i).join(" · "))}</p></div>
 
   ${coverage}
-  ${family?`<div class="iq-family103">${renderFamilyHero(fm,player,locale)}${renderIndividualDecision(a,locale,{field,family:familyOptions})}${renderFamilyGuide(fm,locale)}${renderFamilyNav(locale,!!client&&familyReportPermission(auth,player).allowed())}</div>
+  ${family?`<div class="iq-family103">${renderFamilyHero(fm,player,locale)}${renderIndividualDecision(a,locale,{field,family:familyOptions})}${renderFamilyGuide(fm,locale)}${matchIntel}${renderFamilyNav(locale,!!client&&familyReportPermission(auth,player).allowed())}</div>
   ${familyScreen("peer",fc.peer,`<p>${esc(fc.peerIntro)}</p><div data-private-peer-review></div>`,locale)}
   ${familyScreen("halves",fc.halves,renderFamilyHalves(fm,locale),locale)}
   ${familyScreen("details",fc.details,detailed,locale)}`:`  <h2>${t("totals")} · ${esc(name(state.seasonId))}</h2>${renderEssentialDashboard(essentialIndividual(a),{locale,label:k=>copy[k]||k,format:(v,s)=>v===null?copy.noData:new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(v)+s})}
 
   ${renderIndividualDecision(a,locale,{field,contextCount:contexts().filter(s=>!state.teamSeasonId||s.team_season_id===state.teamSeasonId).length})}
+  ${matchIntel}
   <div data-private-peer-review></div>
   ${renderPeriodGuideV95(profile,a,{locale,individual:true})}<div data-v95-local-assistant></div>
 

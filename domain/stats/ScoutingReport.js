@@ -33,7 +33,7 @@ function totalsFor(rows){
   return {games:t.games,minutes:t.minutes,points:t.points,rebounds:t.reb,assists:t.ast,pir,eff,values:a.values,
    averages:{minutes:ratio(t.minutes,t.games),points:ratio(t.points,t.games),rebounds:ratio(t.reb,t.games),assists:ratio(t.ast,t.games),pir:ratio(pir,t.games),eff:ratio(eff,t.games)},
    shots:[shot("Tiros de 2",t.fg2m,t.fg2a,2,"fg2_made","fg2_attempted"),shot("Triples",t.fg3m,t.fg3a,3,"fg3_made","fg3_attempted"),shot("Tiros libres",t.ftm,t.fta,1,"ft_made","ft_attempted")],
-   profile:{threeRate:ratio(t.fg3a,fga,100),freeThrowRate:ratio(t.fta,fga,100),astTo:ratio(t.ast,t.tov),turnoverRate:ratio(t.tov,actions,100),
+   profile:{threeRate:ratio(t.fg3a,fga,100),freeThrowRate:ratio(t.fta,fga,100),astTo:ratio(t.ast,t.tov),turnoverRate:ratio(t.tov,actions,100),finishingActions40:ratio(actions,t.minutes,40),
     offensiveRebounds:total("off_reb","rebounds_offensive"),defensiveRebounds:total("def_reb","rebounds_defensive"),
     foulsDrawn:total("fouls_drawn","fouls_received"),foulsCommitted:total("fouls_committed"),blocksReceived:total("blocks_received")},
    fga,fta:t.fta,coverage:rows.length};

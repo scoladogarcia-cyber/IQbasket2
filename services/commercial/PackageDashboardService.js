@@ -1,5 +1,6 @@
 /** Scoped read adapter for four dashboards. Existing RLS/RPCs are authoritative.
  * No writes, no unscoped fallbacks, no automatic linking of player identities. */
+import {buildMatchIntelligence} from "../../domain/stats/MatchIntelligenceV104.js";
 import { IndividualProgressService } from "./IndividualProgressService.js";
 import {strictPackagePlayersV95} from "../../domain/commercial/StrictRouteScopeV95.js";
 import { individualProgress } from "../../domain/commercial/IndividualProgressV94.js";
@@ -67,8 +68,26 @@ export class PackageDashboardService {
  }
  /** Query the current authorized team-season from raw rows (not zero-filled local cache). */
  async teamGames(scope,from,to){
-  const games=await allPages(()=>this.client.from("games").select("id,team_id,team_season_id,season_id,date,game_date,status,play_state,team_score,opponent_score,our_score,opp_score,opponent").eq("team_id",scope.teamId).eq("team_season_id",scope.teamSeasonId).order("id"));
+  const games=await allPages(()=>this.client.from("games").select("id,team_id,team_season_id,season_id,date,game_date,status,play_state,team_score,opponent_score,our_score,opp_score,opponent,periods_count,period_minutes,overtime_count,has_overtime").eq("team_id",scope.teamId).eq("team_season_id",scope.teamSeasonId).order("id"));
   return scopedGames(games,scope,from,to);
+ }
+ /** Same authorized team-season, existing RLS and ADVANCED_READ entitlement.
+  * Rival boxscore source is optional; its absence must not block own metrics. */
+ async matchIntelligence(scope,games,stats=null){
+  const authorized=()=>can(this.auth,Permission.VIEW_GAMES,scope)&&can(this.auth,Permission.VIEW_PLAYER_STATS,scope)&&can(this.auth,Permission.VIEW_ADVANCED_TEAM_STATS,scope)&&this.auth.canAccessTeam?.(scope.teamId)===true&&(!this.context.strictSnapshot||this.context.strictSnapshot.globalSuperadmin||this.context.strictSnapshot.teamOperations.includes("ADVANCED_READ"));
+  if(!authorized())return null;
+  if(!await dashboardDeadline(this.packageAccess.has("TEAMS",scope,null,{internalReview:true})).catch(()=>false)||!authorized())return null;
+  const ids=games.filter(isFinishedGame).map(g=>g.id),aggregates=[];
+  try{
+   for(let i=0;i<ids.length;i+=100){
+    const batch=ids.slice(i,i+100);
+    aggregates.push(...await allPages(()=>this.client.from("team_game_stats").select("game_id,opp_points,opp_fg_attempted,opp_fg2_made,opp_fg2_attempted,opp_fg3_made,opp_fg3_attempted,opp_ft_made,opp_ft_attempted,opp_off_reb,opp_def_reb,opp_turnovers").in("game_id",batch).order("game_id")));
+   }
+  }catch{aggregates.length=0;}
+  if(!authorized())return null;
+  const raw=stats??await this.gameRows("player_game_stats","*",games);
+  if(!authorized())return null;
+  return buildMatchIntelligence(games,raw,aggregates);
  }
  /** Global directory only after backend-confirmed superadmin; RLS remains active.
   * Preference is server-owned, never a public hardcoded player identity. */
@@ -219,11 +238,14 @@ export class PackageDashboardService {
    onProgress({scope,...projection,shots:null,lineups:null,basicOnly:!advanced,partial:true});
    const tasks=await Promise.allSettled([
     advanced&&can(this.auth,Permission.VIEW_GAMES,scope)?dashboardDeadline(this.gameRows("game_events","id,game_id,player_id,action_type,points,made,coord_x,coord_y",remoteGames)):Promise.resolve(null),
-    advanced&&can(this.auth,Permission.VIEW_LINEUPS,scope)?dashboardDeadline(this.gameRows("lineup_game_stats","id,game_id,player_ids,seconds_played,points_for,points_against",remoteGames)):Promise.resolve(null)
+    advanced&&can(this.auth,Permission.VIEW_LINEUPS,scope)?dashboardDeadline(this.gameRows("lineup_game_stats","id,game_id,player_ids,seconds_played,points_for,points_against",remoteGames)):Promise.resolve(null),
+    advanced&&!statsFailed?dashboardDeadline(this.matchIntelligence(scope,remoteGames,remoteStats)):Promise.resolve(null)
    ]);
    const shots=tasks[0].status==="fulfilled"&&tasks[0].value!==null?shotProjection(tasks[0].value,remoteGames):null;
    const lineups=tasks[1].status==="fulfilled"&&tasks[1].value!==null?lineupProjection(tasks[1].value,this.roster(scope)):null;
-   return {scope,...projection,shots,lineups,basicOnly:!advanced,partial:statsFailed||tasks.some(t=>t.status==="rejected")};
+   const matchIntel=tasks[2]?.status==="fulfilled"?tasks[2].value:null;
+   const s=matchIntel?.summary;
+   return {scope,...projection,...(s?{ortg:s.ownCount===s.games?s.ortg:null,drtg:s.rivalCount===s.games?s.drtg:null,net:s.pairCount===s.games?s.net:null}:{}),shots,lineups,matchIntel,basicOnly:!advanced,partial:statsFailed||tasks.some(t=>t.status==="rejected")};
   }
   let players=this.roster(scope);
   if(id==="PLAYERS")players=strictPackagePlayersV95(this.context.strictSnapshot,"PLAYERS",players);
@@ -236,7 +258,11 @@ export class PackageDashboardService {
   if(id==="COACHES"){
    if(!await this.packageAccess.has(id,scope,null,{internalReview:true}))throw Error("DASHBOARD_DENIED");
    if(playerId&&!players.some(p=>same(p.id,playerId)))throw Error("DASHBOARD_DENIED");
-   return {scope,coachScope:"active",players,...trainingProjection(await this.sessions(scope,from,to,{playerId:playerId||null}),todayLocal(),playerId)};
+   const [sessions,match]=await Promise.all([
+    this.sessions(scope,from,to,{playerId:playerId||null}),
+    !playerId&&can(this.auth,Permission.VIEW_ADVANCED_TEAM_STATS,scope)&&can(this.auth,Permission.VIEW_GAMES,scope)&&can(this.auth,Permission.VIEW_PLAYER_STATS,scope)?dashboardDeadline((async()=>{const remote=await this.teamGames(scope,from,to);return this.matchIntelligence(scope,remote);})()).catch(()=>null):Promise.resolve(null)
+   ]);
+   return {scope,coachScope:"active",players,matchIntel:match,...trainingProjection(sessions,todayLocal(),playerId)};
   }
   if(id==="PLAYERS"){
    const selected=players.find(p=>same(p.id,playerId))||(!playerId?players[0]:null);

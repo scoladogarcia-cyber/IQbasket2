@@ -2,6 +2,10 @@
  * @fileoverview Fuente única del informe final bajo alcance de partido, RLS y RBAC.
  * @description Lectura fresca, sin escrituras ni estadísticas añadidas.
  */
+import {buildMatchIntelligence} from "../../domain/stats/MatchIntelligenceV104.js";
+import {PackageAccessService} from "../commercial/PackageAccessService.js";
+import {Permission} from "../../security/permissions.js";
+import {reportReadDeadline} from "../reports/ReportReadDeadline.js";
 import { supabase as configuredSupabase } from "../../config/database.config.js";
 import { refreshGameBoxScore } from "./GameBoxScoreFreshReadService.js";
 import { ReportAccessPolicy, ReportType } from "../../security/ReportAccessPolicy.js";
@@ -44,10 +48,22 @@ export async function loadAuthorizedFinalGameReport({ supabase, dataStore, auth,
     console.warn("[FinalReport] Eventos espaciales no disponibles:",error);
     eventsAvailable = false;
   }
+  // Optional advanced block: never use normalized boxscore defaults or rows
+  // outside the authorized roster. Existing report remains available on failure.
+  let matchIntelligence=null;
+  const mayRead=()=>[Permission.VIEW_ADVANCED_TEAM_STATS,Permission.VIEW_PLAYER_STATS,Permission.VIEW_GAMES].every(p=>auth?.can?.(p,gameContext)===true&&auth?.canPreview?.(p,gameContext)===true);
+  if(stats.length===allStats.length&&mayRead()){
+    try{
+      if(await reportReadDeadline(()=>new PackageAccessService(client,auth).has("TEAMS",gameContext,null,{internalReview:true}),4000)&&mayRead()){
+        const {data:raw,error}=await reportReadDeadline(()=>client.from("player_game_stats").select("*").eq("game_id",gameId),5000);
+        if(!error&&Array.isArray(raw)&&raw.length===stats.length&&raw.every(r=>allowed.has(String(r.player_id)))&&mayRead())matchIntelligence=buildMatchIntelligence([game],raw,aggregate?[aggregate]:[]);
+      }
+    }catch{/* Optional analytics, do not block existing PDF */}
+  }
   const html = renderFinalGameReportV49({
     game, teamName: dataStore.getTeamById?.(context.teamId)?.name || "Nuestro equipo", players, stats,
     teamStats: aggregate || null, periods: periods || [], events, eventsAvailable,
-    completeRoster: stats.length === allStats.length
+    completeRoster: stats.length === allStats.length, matchIntelligence
   });
   // Solo filas autorizadas. El consumidor debe volver a verificar permiso antes
   // de exportar/importar; los eventos pueden faltar y se indican como tales.

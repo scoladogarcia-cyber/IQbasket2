@@ -9,6 +9,10 @@ on:
       - 'tests/decision-dashboard-v101*'
       - 'tests/family-dashboard-v103*'
       - 'locales/familyDashboardV103.js'
+      - 'domain/stats/MatchIntelligenceV104.js'
+      - 'services/commercial/PackageDashboardService.js'
+      - 'locales/matchIntelligenceV104.js'
+      - 'tests/match-intelligence-v104*'
       - '.github/workflows/decision-dashboard-v101.yml'
   push:
     branches: [main]
@@ -20,6 +24,10 @@ on:
       - 'tests/decision-dashboard-v101*'
       - 'tests/family-dashboard-v103*'
       - 'locales/familyDashboardV103.js'
+      - 'domain/stats/MatchIntelligenceV104.js'
+      - 'services/commercial/PackageDashboardService.js'
+      - 'locales/matchIntelligenceV104.js'
+      - 'tests/match-intelligence-v104*'
       - '.github/workflows/decision-dashboard-v101.yml'
 permissions:
   contents: read
@@ -45,5 +53,9 @@ jobs:
         env:
           IQ_BROWSER_ENGINE: ${{ matrix.browser }}
       - run: node tests/family-dashboard-v103-browser.mjs
+        env:
+          IQ_BROWSER_ENGINE: ${{ matrix.browser }}
+      - run: node tests/match-intelligence-v104.mjs
+      - run: node tests/match-intelligence-v104-browser.mjs
         env:
           IQ_BROWSER_ENGINE: ${{ matrix.browser }}

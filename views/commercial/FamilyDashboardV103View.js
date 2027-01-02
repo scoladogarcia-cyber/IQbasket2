@@ -1,5 +1,6 @@
 /** Family UX and report. Rendering consumes a read-only evidence model.
  * No external AI calls or identifiable peer data. */
+import {renderPersonalMatchIntelligence} from "./MatchIntelligenceV104View.js";
 import {familyDashboardModel} from "../../domain/commercial/FamilyDashboardV103.js";
 import {familyCopy,familyMetricExplanation,familyAction} from "../../locales/familyDashboardV103.js";
 import {INDIVIDUAL_PROGRESS_LOCALES} from "../../locales/individualProgressV94.js";
@@ -78,13 +79,13 @@ export function familyReportPermission(auth,player){
  const allowed=()=>Boolean(subject.playerId&&policy.canExport(ReportType.PLAYER_STATS,subject)&&policy.canExport(ReportType.PLAYER_EVOLUTION,subject)&&auth?.canPreview?.(Permission.GENERATE_REPORT,subject)===true&&auth?.canPreview?.(Permission.EXPORT_REPORT,subject)===true&&auth?.canPreview?.(Permission.VIEW_PLAYER_STATS,subject)===true);
  return {allowed,authorize:()=>allowed()?policy.authorizeExport(ReportType.PLAYER_STATS,subject):null};
 }
-export function renderFamilyReport(model,player,locale,selection={},photo="",peer=null){
+export function renderFamilyReport(model,player,locale,selection={},photo="",peer=null,matchIntel=""){
  const c=familyCopy(locale),fmt=v=>f(locale,v),a=model.progress;
  const keys=["minutes","points","rebounds","assists","pir","efficiency","steals","blocks","blocksReceived","turnovers"];
  const metricLabels={...(INDIVIDUAL_PROGRESS_LOCALES[locale]||INDIVIDUAL_PROGRESS_LOCALES.es),minutes:c.minutesMetric,points:c.points,rebounds:c.rebounds,assists:c.assists,pir:c.pirMetric,efficiency:"FIBA (EFF)"};
  const heads=[c.date,...keys.map(k=>metricLabels[k]||k)];
  const table=`<div class="iq-f103-table"><table><thead><tr>${heads.map(h=>`<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${a.rows.map(r=>`<tr><th scope="row">${esc(r.date)}</th>${keys.map(k=>`<td>${fmt(r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
- return familyStyles+`<main class="iq-family103"><h1>${esc(c.report)}</h1><p>${esc(c.filters)}: ${esc(selection.from||"…")} – ${esc(selection.to||"…")} · ${esc(a.selected.map(s=>s.name).join(" / "))}</p>${renderFamilyHero(model,player,locale,photo)}${renderIndividualDecision(a,locale,{field:"pir",family:{copy:c,explain:key=>familyMetricExplanation(key,locale)}})}${renderFamilyGuide(model,locale)}<h2>${esc(c.halves)}</h2>${renderFamilyHalves(model,locale)}<h2>${esc(c.peer)}</h2>${peer?renderPeerDecision(peer,locale,copyFor(locale)):`<p>${esc(c.noExportPeer)}</p>`}<p>${esc(c.peerMethod)}</p><h2>${esc(c.data)}</h2>${table}</main>`;
+ return familyStyles+`<main class="iq-family103"><h1>${esc(c.report)}</h1><p>${esc(c.filters)}: ${esc(selection.from||"…")} – ${esc(selection.to||"…")} · ${esc(a.selected.map(s=>s.name).join(" / "))}</p>${renderFamilyHero(model,player,locale,photo)}${renderIndividualDecision(a,locale,{field:"pir",family:{copy:c,explain:key=>familyMetricExplanation(key,locale)}})}${renderFamilyGuide(model,locale)}${matchIntel}<h2>${esc(c.halves)}</h2>${renderFamilyHalves(model,locale)}<h2>${esc(c.peer)}</h2>${peer?renderPeerDecision(peer,locale,copyFor(locale)):`<p>${esc(c.noExportPeer)}</p>`}<p>${esc(c.peerMethod)}</p><h2>${esc(c.data)}</h2>${table}</main>`;
 }
 /** Only fetch the own profile photo when missing; RLS protects the exact row. */
 async function familyPhoto(client,player,current){
@@ -134,7 +135,7 @@ export function bindFamilyDashboard(root,{history,player,client,auth,locale,sele
    }
    await photoTask;
    if(!current()||!gate.allowed())throw Error(c.denied);
-   showPreparedReport({title:"IQBasket_Family",html:renderFamilyReport(reportModel,player,locale,selection,photo,peer),host:button,authorize:()=>current()?gate.authorize():null});
+   showPreparedReport({title:"IQBasket_Family",html:renderFamilyReport(reportModel,player,locale,selection,photo,peer,renderPersonalMatchIntelligence(fresh,selection,locale,{family:true})),host:button,authorize:()=>current()?gate.authorize():null});
    status.textContent="";
   }catch{if(current())status.textContent=c.error;}
   finally{if(button.isConnected)button.disabled=false;}

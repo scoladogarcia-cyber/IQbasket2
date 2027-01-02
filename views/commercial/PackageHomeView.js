@@ -1,4 +1,5 @@
 /** Responsive, read-only landing dashboards. Existing routes and shell stay intact. */
+import {renderTeamMatchIntelligence,bindMatchSimulator} from "./MatchIntelligenceV104View.js";
 import {PACKAGE_NAVIGATION} from "../../config/package-navigation.config.js";
 import {strictRouteAllowedV95} from "../../domain/commercial/StrictRouteScopeV95.js";
 import {resolvePackageNavigation} from "../../domain/commercial/PackageNavigationPolicy.js";
@@ -112,7 +113,7 @@ export async function renderPackageHome(container,route,auth,context={}){
   const visual=id==="TEAMS"?renderTeamDecision(data,locale):renderActivityDecision(id,data,locale,id==="PLAYERS"?(state.field==="efficiency"?"FIBA (EFF)":"PIR"):dict.minutes,dict);
   const shots=["TEAMS","PLAYERS"].includes(id)&&data.shots?shotPanel(data.shots):"";
   const lineups=id==="TEAMS"?renderLineupDecision(data.lineups,locale):"";
-  return summary+visual+shots+lineups+renderPeriodGuideV95(id,data,{locale})+`<div data-v95-local-assistant></div>`+`<details class="iq-pd-card" data-essential-advanced ${advancedOpen?"open":""}><summary style="cursor:pointer;font-weight:650;min-height:44px;padding:10px 0">${esc(essentialLabels.advanced)}</summary>${renderBody(data,false)}</details>`;
+  return summary+visual+renderTeamMatchIntelligence(data.matchIntel,locale,{coach:id==="COACHES"})+shots+lineups+renderPeriodGuideV95(id,data,{locale})+`<div data-v95-local-assistant></div>`+`<details class="iq-pd-card" data-essential-advanced ${advancedOpen?"open":""}><summary style="cursor:pointer;font-weight:650;min-height:44px;padding:10px 0">${esc(essentialLabels.advanced)}</summary>${renderBody(data,false)}</details>`;
  }
  function filters(data){
   if(data?.history&&["PLAYERS","FAMILIES"].includes(id))return "";
@@ -147,6 +148,16 @@ export async function renderPackageHome(container,route,auth,context={}){
   <div role="status" aria-live="polite">${loading?t(data?"loadingDetails":"loading"):error?t(error==="period"?"invalidPeriod":error==="timeout"?"loadTimedOut":"unavailable"):data?.partial?t("partial"):""}</div>
   ${error?`<button type="button" data-retry-dashboard>${t("retryDashboard")}</button>`:""}${data&&!error?(data.history?`<div data-individual-progress></div>${!data.review&&!data.historyOnly?`<details class="iq-pd-card"><summary>${esc(progressCopy.details)} · ${esc(scope.teamName||"")} ${esc(scope.seasonName||"")}</summary>${renderBody(data)}</details>`:""}`:` ${["PLAYERS","FAMILIES"].includes(id)&&!data.empty?`<p class="iq-pd-note" role="status">${esc(progressCopy.unavailable)}</p>`:""}${renderEssentialBody(data)}`):""}${data&&!error&&!loading&&["TEAMS","COACHES"].includes(id)&&data.scope?.teamSeasonId&&data.coachScope!=="mine"?'<div data-dashboard-player-review></div>':""}${data&&!error&&!data.review?links(data):""}</section>`;
   bindShotDecision(container);
+  if(data?.matchIntel&&id==="COACHES"){
+   const uid=auth.getCurrentUser?.()?.id;
+   const authorize=()=>current()&&service.activeScope().teamSeasonId===scope.teamSeasonId&&[Permission.VIEW_ADVANCED_TEAM_STATS,Permission.VIEW_GAMES,Permission.VIEW_PLAYER_STATS].every(p=>auth.can?.(p,scope)===true&&auth.canPreview?.(p,scope)===true)&&(!context.strictSnapshot||context.strictSnapshot.globalSuperadmin||context.strictSnapshot.teamOperations.includes("ADVANCED_READ"));
+   let storage=null;try{storage=typeof localStorage==="undefined"?null:localStorage;}catch{}
+   bindMatchSimulator(container,data.matchIntel,{locale,storage,storageKey:uid&&scope.teamId&&scope.teamSeasonId?["iq.match.v104",uid,scope.teamId,scope.teamSeasonId].map(encodeURIComponent).join(":"):"",authorize,verifyScheduled:async gameId=>{
+     if(!authorize()||!data.matchIntel.rows.some(r=>r.id===gameId&&r.scheduled))return false;
+     const {data:game,error}=await dashboardDeadline(service.client.from("games").select("id,team_id,team_season_id,play_state").eq("id",gameId).eq("team_id",scope.teamId).eq("team_season_id",scope.teamSeasonId).maybeSingle());
+     return !error&&game?.id===gameId&&["SCHEDULED","READY"].includes(game.play_state)&&authorize();
+    }});
+  }
   if(data&&!error&&!loading&&!data.history&&!data.empty){
    const scopeLabel=[...header,state.from,state.to].filter(Boolean).join(" · ");
    const canExport=()=>current()&&["TEAMS","COACHES"].includes(id)&&auth.can?.(Permission.GENERATE_REPORT,scope)===true&&auth.canPreview?.(Permission.GENERATE_REPORT,scope)===true&&auth.can?.(Permission.EXPORT_REPORT,scope)===true&&auth.canPreview?.(Permission.EXPORT_REPORT,scope)===true&&(!context.strictSnapshot||context.strictSnapshot.globalSuperadmin||context.strictSnapshot.teamOperations.includes("TEAM_EXPORT"));
